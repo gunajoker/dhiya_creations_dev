@@ -1,0 +1,230 @@
+import { Router } from 'express';
+import crypto from 'node:crypto';
+import { Order } from '../models/Order.js';
+import { Product } from '../models/Product.js';
+import { User } from '../models/User.js';
+import { getStoreSettings } from '../models/Setting.js';
+import { requireAuth, requireAdmin } from '../middleware/auth.js';
+import { readAddress } from './addresses.js';
+import { ORDER_STATUSES, CANCELLABLE_STATUSES } from '../config/storeConfig.js';
+import { HttpError, asyncHandler, escapeRegex, isId, str } from '../utils/http.js';
+
+const router = Router();
+router.use(requireAuth);
+
+const orderNumber = () =>
+  'ORD-' + Date.now().toString(36).toUpperCase() + crypto.randomBytes(2).toString('hex').toUpperCase();
+
+const ADDRESS_FIELDS = ['fullName', 'phone', 'line1', 'line2', 'city', 'state', 'postalCode', 'country'];
+const snapshotAddress = (a) => Object.fromEntries(ADDRESS_FIELDS.map((k) => [k, a[k] ?? '']));
+
+// Adds a "canCancel" flag so the UI never has to know the status rules.
+const present = (o) => {
+  const obj = typeof o.toObject === 'function' ? o.toObject() : o;
+  return { ...obj, canCancel: CANCELLABLE_STATUSES.includes(obj.status) };
+};
+
+const restock = (order) =>
+  Promise.all(order.items.map((i) => Product.updateOne({ _id: i.product }, { $inc: { stock: i.qty } })));
+
+// Atomically moves an order to "cancelled" only if it is still cancellable,
+// then returns the stock. Returns null if it was no longer cancellable.
+async function cancelIfAllowed(filter) {
+  const order = await Order.findOneAndUpdate(
+    { ...filter, status: { $in: CANCELLABLE_STATUSES } },
+    { $set: { status: 'cancelled' }, $push: { statusHistory: { status: 'cancelled', at: new Date() } } },
+    { returnDocument: 'after' }
+  );
+  if (order) await restock(order);
+  return order;
+}
+
+// ---------- Customer ----------
+
+// Place an order. Body: { items: [{productId, qty}], addressId | address, saveAddress? }
+// Prices, stock and delivery fee are always taken from the database, never from the client.
+router.post(
+  '/',
+  asyncHandler(async (req, res) => {
+    const raw = Array.isArray(req.body.items) ? req.body.items : [];
+    const wanted = new Map();
+    for (const it of raw) {
+      const qty = Number(it?.qty);
+      if (!isId(it?.productId) || !Number.isInteger(qty) || qty < 1 || qty > 99)
+        throw new HttpError(400, 'Each item needs a valid product and a quantity from 1 to 99');
+      wanted.set(String(it.productId), (wanted.get(String(it.productId)) || 0) + qty);
+    }
+    if (wanted.size === 0) throw new HttpError(400, 'Select at least one item to order');
+    if (wanted.size > 50) throw new HttpError(400, 'Too many different items in one order');
+
+    const products = await Product.find({ _id: { $in: [...wanted.keys()] } });
+    const byId = new Map(products.map((p) => [String(p._id), p]));
+    for (const [id, qty] of wanted) {
+      const p = byId.get(id);
+      if (!p || !p.active) throw new HttpError(400, 'One of the items is no longer available');
+      if (qty > 99 || p.stock < qty)
+        throw new HttpError(409, p.stock === 0 ? `"${p.name}" is out of stock` : `Only ${p.stock} of "${p.name}" left`);
+    }
+
+    // Delivery address: a saved one, or a one-off typed at checkout.
+    let address;
+    const savedAddress = req.body.addressId ? req.user.addresses.id(req.body.addressId) : null;
+    if (req.body.addressId) {
+      if (!savedAddress) throw new HttpError(400, 'Saved address not found');
+      address = snapshotAddress(savedAddress);
+    } else {
+      address = readAddress(req.body.address || {});
+    }
+
+    const settings = await getStoreSettings();
+    const deliveryFee = Math.max(0, Number(settings.deliveryFee) || 0);
+    const items = [...wanted].map(([id, qty]) => {
+      const p = byId.get(id);
+      return { product: p._id, name: p.name, price: p.price, image: p.image, qty };
+    });
+    const subtotal = Math.round(items.reduce((s, i) => s + i.price * i.qty, 0) * 100) / 100;
+
+    // Reserve stock one product at a time (conditional update, so two buyers
+    // can never both take the last unit). Undo everything if anything fails.
+    const reserved = [];
+    let order;
+    try {
+      for (const [id, qty] of wanted) {
+        const r = await Product.updateOne({ _id: id, active: true, stock: { $gte: qty } }, { $inc: { stock: -qty } });
+        if (r.modifiedCount !== 1) throw new HttpError(409, `"${byId.get(id).name}" just ran out of stock`);
+        reserved.push([id, qty]);
+      }
+      order = await Order.create({
+        orderNumber: orderNumber(),
+        user: req.user._id,
+        items,
+        address,
+        subtotal,
+        deliveryFee,
+        total: Math.round((subtotal + deliveryFee) * 100) / 100,
+        paymentMethod: 'COD',
+        status: 'placed',
+        statusHistory: [{ status: 'placed', at: new Date() }],
+      });
+    } catch (err) {
+      await Promise.all(reserved.map(([id, qty]) => Product.updateOne({ _id: id }, { $inc: { stock: qty } })));
+      throw err;
+    }
+
+    // Remove ordered products from the saved cart (anything not selected stays).
+    const update = { $pull: { cart: { product: { $in: [...wanted.keys()] } } } };
+    await User.updateOne({ _id: req.user._id }, update);
+    if (!req.body.addressId && req.body.saveAddress === true && req.user.addresses.length < 10) {
+      await User.updateOne(
+        { _id: req.user._id },
+        { $push: { addresses: { ...readAddress(req.body.address), isDefault: req.user.addresses.length === 0 } } }
+      );
+    }
+
+    res.status(201).json(present(order));
+  })
+);
+
+router.get(
+  '/mine',
+  asyncHandler(async (req, res) => {
+    const orders = await Order.find({ user: req.user._id }).sort('-createdAt').lean();
+    res.json(orders.map(present));
+  })
+);
+
+// ---------- Admin (declared before "/:id" so "admin" isn't read as an id) ----------
+
+router.get(
+  '/admin/all',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const page = Math.max(1, parseInt(req.query.page) || 1);
+    const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
+    const filter = {};
+    if (req.query.status) {
+      if (!ORDER_STATUSES.includes(req.query.status)) throw new HttpError(400, 'Unknown status');
+      filter.status = req.query.status;
+    }
+    const search = str(req.query.search);
+    if (search) filter.orderNumber = new RegExp(escapeRegex(search), 'i');
+
+    const [orders, total] = await Promise.all([
+      Order.find(filter)
+        .populate('user', 'name email')
+        .sort('-createdAt')
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .lean(),
+      Order.countDocuments(filter),
+    ]);
+    res.json({ items: orders.map(present), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  })
+);
+
+router.patch(
+  '/:id/status',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const next = str(req.body.status);
+    if (!isId(req.params.id)) throw new HttpError(404, 'Order not found');
+    if (!ORDER_STATUSES.includes(next)) throw new HttpError(400, 'Unknown status');
+
+    const order = await Order.findById(req.params.id);
+    if (!order) throw new HttpError(404, 'Order not found');
+    if (order.status === 'delivered' || order.status === 'cancelled')
+      throw new HttpError(409, `This order is already ${order.status} and can't be changed`);
+
+    if (next === 'cancelled') {
+      const done = await cancelIfAllowed({ _id: order._id });
+      if (!done) throw new HttpError(409, "It's already out for delivery, so it can't be cancelled now");
+      return res.json(present(done));
+    }
+
+    if (ORDER_STATUSES.indexOf(next) <= ORDER_STATUSES.indexOf(order.status))
+      throw new HttpError(409, 'An order can only move forward');
+
+    // Only applies if nobody changed it since we read it.
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, status: order.status },
+      { $set: { status: next }, $push: { statusHistory: { status: next, at: new Date() } } },
+      { returnDocument: 'after' }
+    );
+    if (!updated) throw new HttpError(409, 'The order was just changed by someone else - refresh and try again');
+    res.json(present(updated));
+  })
+);
+
+// ---------- Single order (owner or admin) ----------
+
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    if (!isId(req.params.id)) throw new HttpError(404, 'Order not found');
+    const order = await Order.findById(req.params.id).populate('user', 'name email').lean();
+    const ownerId = String(order?.user?._id ?? order?.user);
+    if (!order || (req.user.role !== 'admin' && ownerId !== String(req.user._id)))
+      throw new HttpError(404, 'Order not found');
+    res.json(present(order));
+  })
+);
+
+router.post(
+  '/:id/cancel',
+  asyncHandler(async (req, res) => {
+    if (!isId(req.params.id)) throw new HttpError(404, 'Order not found');
+    const filter = { _id: req.params.id, user: req.user._id };
+    const order = await Order.findOne(filter);
+    if (!order) throw new HttpError(404, 'Order not found');
+    const done = await cancelIfAllowed(filter);
+    if (!done) {
+      throw new HttpError(
+        409,
+        order.status === 'cancelled' ? 'This order is already cancelled' : "This order is already out for delivery, so it can't be cancelled"
+      );
+    }
+    res.json(present(done));
+  })
+);
+
+export default router;
