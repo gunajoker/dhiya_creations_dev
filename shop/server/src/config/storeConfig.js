@@ -11,6 +11,21 @@ export const defaultStoreConfig = {
   deliveryFee: 0,
   supportText: '',
   bannerIntervalSeconds: 5, // how long each homepage banner stays before sliding to the next
+  // Shown on the Contact page (all optional; leave empty to hide). mapEmbedUrl is the https address from the
+  // map provider's "Embed a map" option (OpenStreetMap, Google Maps...). Editable in Admin -> Settings.
+  contactPhone: '',
+  contactEmail: '',
+  storeAddress: '',
+  openingHours: '',
+  mapEmbedUrl: '',
+  // Checkout: the customer can pick a delivery day (from tomorrow up to maxDeliveryDays ahead) and a time slot.
+  // Read-only for the admin screens; change them here.
+  maxDeliveryDays: 30,
+  deliverySlots: [
+    { id: 'morning', label: 'Morning (9 am - 12 pm)' },
+    { id: 'afternoon', label: 'Afternoon (12 pm - 4 pm)' },
+    { id: 'evening', label: 'Evening (4 pm - 8 pm)' },
+  ],
 };
 
 // How many categories can be shown as links in the shop's top menu (the rest stay reachable from the homepage).

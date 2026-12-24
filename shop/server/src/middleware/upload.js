@@ -30,3 +30,11 @@ export function removeUploadedFile(imagePath) {
   const file = path.join(uploadDir, path.basename(imagePath));
   fs.unlink(file, () => {});
 }
+
+// Excel files for the bulk product import: kept in memory (never written to disk), 2 MB max, .xlsx only.
+export const uploadSheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+  fileFilter: (_req, file, cb) =>
+    /\.xlsx$/i.test(file.originalname || '') ? cb(null, true) : cb(new HttpError(400, 'Please choose an Excel file (.xlsx)')),
+}).single('file');

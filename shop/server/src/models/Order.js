@@ -33,6 +33,9 @@ const orderSchema = new mongoose.Schema(
     deliveryFee: { type: Number, required: true, default: 0 },
     total: { type: Number, required: true },
     paymentMethod: { type: String, enum: PAYMENT_METHODS, default: 'COD' },
+    // Optional delivery preference chosen at checkout: a day (YYYY-MM-DD) and one of the store's time slots.
+    deliveryDate: { type: String, default: '' },
+    deliverySlot: { type: String, default: '' },
     status: { type: String, enum: ORDER_STATUSES, default: 'placed', index: true },
     statusHistory: [
       {

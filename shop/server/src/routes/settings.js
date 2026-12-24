@@ -18,6 +18,21 @@ router.put(
     for (const key of ['storeName', 'tagline', 'logoUrl', 'currencySymbol', 'supportText']) {
       if (b[key] !== undefined) next[key] = str(b[key]).slice(0, 200);
     }
+    for (const key of ['storeAddress', 'openingHours']) {
+      if (b[key] !== undefined) next[key] = str(b[key]).slice(0, 300);
+    }
+    if (b.contactPhone !== undefined) {
+      next.contactPhone = str(b.contactPhone).slice(0, 30);
+      if (next.contactPhone && !/^[0-9+()\-\s.]{5,30}$/.test(next.contactPhone)) throw new HttpError(400, 'Phone can only have digits, spaces and + ( ) - .');
+    }
+    if (b.contactEmail !== undefined) {
+      next.contactEmail = str(b.contactEmail).slice(0, 120);
+      if (next.contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next.contactEmail)) throw new HttpError(400, 'Enter a valid contact email');
+    }
+    if (b.mapEmbedUrl !== undefined) {
+      next.mapEmbedUrl = str(b.mapEmbedUrl).slice(0, 600);
+      if (next.mapEmbedUrl && !/^https:\/\/[^\s"'<>]+$/i.test(next.mapEmbedUrl)) throw new HttpError(400, 'The map address must start with https:// (use the map provider\'s "Embed a map" link)');
+    }
     if (b.primaryColor !== undefined) {
       if (!/^#[0-9a-fA-F]{6}$/.test(b.primaryColor)) throw new HttpError(400, 'Colour must look like #2563eb');
       next.primaryColor = b.primaryColor;

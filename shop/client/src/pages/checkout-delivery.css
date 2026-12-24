@@ -1,0 +1,14 @@
+/* Checkout additions: delivery date + time slot step. Loaded by Checkout.jsx. */
+.delivery-date { display: grid; gap: 0.35rem; margin: 0.5rem 0 1rem; }
+.delivery-date label { font-weight: 600; }
+.delivery-date .row { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.delivery-date input[type="date"] { padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 8px; font: inherit; background: #fff; min-width: 11rem; }
+
+/* fieldsets reset: the browser default adds a border and padding we do not want */
+.delivery-slots, .payment-methods { border: 0; padding: 0; margin: 0; min-width: 0; }
+.delivery-slots legend { font-weight: 600; padding: 0; margin-bottom: 0.2rem; }
+
+/* visually hidden but still read by screen readers (used for the payment legend, the h2 already shows the title) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+
+.summary .line.delivery-line span:last-child { text-align: right; }

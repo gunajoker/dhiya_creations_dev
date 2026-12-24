@@ -1,6 +1,9 @@
 // Usage:  npm run seed            -> creates the admin account (from .env) only
 //         npm run seed -- --demo  -> also adds sample categories and products (with pictures)
 //         npm run seed -- --demo-images -> only gives the sample products their pictures (if they have none yet)
+//         npm run seed -- --demo-banners -> adds the sample homepage slides after any banners you already have
+//         npm run seed -- --demo-catalog -> adds the big sample catalogue (about 130 products with brands, colours,
+//                                           discounts and ratings; see seed-catalog.js). Also part of --demo.
 import 'dotenv/config';
 import mongoose from 'mongoose';
 import fs from 'node:fs';
@@ -10,6 +13,8 @@ import { ensureAdmin, ensureMenuFlags } from './bootstrap.js';
 import { uploadDir } from './middleware/upload.js';
 import { Category } from './models/Category.js';
 import { Product } from './models/Product.js';
+import { Banner } from './models/Banner.js';
+import { seedDemoCatalog, backfillOriginalDemoProducts } from './seed-catalog.js';
 
 await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/shop');
 
@@ -35,6 +40,27 @@ async function applyDemoImages() {
     n += r.modifiedCount;
   }
   console.log(`Sample pictures set on ${n} products`);
+}
+
+// Sample homepage slides (1920x600 images in src/seed-assets). A slide whose title already exists is skipped, so
+// running this twice - or after you made your own banners - never duplicates or changes anything of yours.
+const demoBanners = [
+  { title: 'Cash on delivery on every order', subtitle: 'Pay when it arrives at your door', file: 'banner-cod', category: null },
+  { title: 'Fresh groceries, everyday prices', subtitle: 'Rice, tea, olive oil and more', file: 'banner-groceries', category: 'Groceries' },
+  { title: 'New in electronics', subtitle: 'Speakers, mice, cables and more', file: 'banner-electronics', category: 'Electronics' },
+];
+async function applyDemoBanners() {
+  let order = ((await Banner.findOne().sort('-sortOrder').lean())?.sortOrder ?? -1) + 1;
+  let n = 0;
+  for (const b of demoBanners) {
+    if (await Banner.exists({ title: b.title })) continue;
+    const file = `demo-${b.file}.png`;
+    fs.copyFileSync(path.join(assetsDir, `${b.file}.png`), path.join(uploadDir, file));
+    const cat = b.category && (await Category.findOne({ name: b.category }).lean());
+    await Banner.create({ title: b.title, subtitle: b.subtitle, image: `/uploads/${file}`, linkUrl: cat ? `/?category=${cat._id}` : '', sortOrder: order++ });
+    n += 1;
+  }
+  console.log(`Sample banners added: ${n}`);
 }
 
 const created = await ensureAdmin();
@@ -74,5 +100,11 @@ if (seedDemo) {
 
 await ensureMenuFlags();
 if (seedDemo || process.argv.includes('--demo-images')) await applyDemoImages();
+if (seedDemo || process.argv.includes('--demo-banners')) await applyDemoBanners();
+// The big catalogue skips every product name that already exists, so it is safe on a shop that is in use.
+if (seedDemo || process.argv.includes('--demo-catalog')) {
+  await backfillOriginalDemoProducts();
+  await seedDemoCatalog();
+}
 
 await mongoose.disconnect();

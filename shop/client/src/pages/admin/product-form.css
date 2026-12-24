@@ -1,0 +1,20 @@
+/* Extra styles for the admin product form (/admin/products) */
+.product-field { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.product-field-note { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem; }
+.discount-preview { color: #15803d; font-weight: 600; font-size: 0.85rem; }
+
+.field-title { font-size: 0.9rem; font-weight: 500; }
+.colour-add { display: flex; gap: 0.6rem; }
+.colour-add input { flex: 1; min-width: 0; }
+.colour-chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.2rem 0 0; padding: 0; list-style: none; }
+.colour-chip { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.3rem 0.2rem 0.75rem; border: 1px solid var(--line); border-radius: 999px; background: #f5f5f6; font-size: 0.88rem; overflow-wrap: anywhere; }
+.colour-chip button { display: grid; place-items: center; flex: none; width: 1.4rem; height: 1.4rem; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); font-size: 0.75rem; cursor: pointer; }
+.colour-chip button:hover { background: var(--line); color: var(--danger); }
+
+.price-was { margin-left: 0.4rem; color: var(--muted); font-size: 0.85rem; }
+
+/* Filter row above the admin products table */
+.product-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0.7rem; margin: 0.7rem 0 0.9rem; }
+.product-filters label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.product-filters select { min-width: 150px; font-size: 0.92rem; font-weight: 400; text-transform: none; letter-spacing: 0; }
+.product-filters .product-count { margin-left: auto; align-self: center; }

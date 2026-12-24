@@ -10,6 +10,7 @@ import authRoutes from './routes/auth.js';
 import settingsRoutes from './routes/settings.js';
 import categoryRoutes from './routes/categories.js';
 import productRoutes from './routes/products.js';
+import productSheetRoutes from './routes/productSheets.js';
 import cartRoutes from './routes/cart.js';
 import addressRoutes from './routes/addresses.js';
 import orderRoutes from './routes/orders.js';
@@ -30,6 +31,8 @@ export function createApp() {
           // Admins can paste image URLs from anywhere and preview chosen files (blob:), so images
           // may load from https/http and blob; scripts and everything else stay locked to this site.
           'img-src': ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+          // The Contact page can embed a map (https only; the address is set by the admin in Settings).
+          'frame-src': ["'self'", 'https:'],
         },
       },
     })
@@ -47,6 +50,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/settings', settingsRoutes);
   app.use('/api/categories', categoryRoutes);
+  app.use('/api/products/admin', productSheetRoutes); // before /api/products so "admin" isn't read as an id
   app.use('/api/products', productRoutes);
   app.use('/api/cart', cartRoutes);
   app.use('/api/addresses', addressRoutes);

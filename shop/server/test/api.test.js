@@ -386,3 +386,527 @@ test('only 5 categories can be in the top menu', async () => {
   assert.equal((await put(made[6]._id, {})).status, 400);
   assert.equal((await put(made[6]._id, { showInMenu: true }, userToken)).status, 403);
 });
+
+// ---- delivery preference, order filters + Excel export ----
+const { default: ExcelJS } = await import('exceljs');
+const pad = (n) => String(n).padStart(2, '0');
+const dayFromNow = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+const binary = (res, cb) => { res.buffer(true).parse((r, done) => { const c = []; r.on('data', (x) => c.push(x)); r.on('end', () => done(null, Buffer.concat(c))); }); return res; };
+const readSheet = async (buf) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(buf); return wb; };
+
+test('checkout: optional delivery day + time slot are validated and saved', async () => {
+  const s = (await api.get('/api/settings')).body;
+  assert.ok(s.deliverySlots.length >= 2 && s.maxDeliveryDays >= 1, 'settings expose the slots and the booking window');
+  const addrId = (await api.get('/api/addresses').set(auth(userToken))).body[0]._id;
+  const place = (extra) => api.post('/api/orders').set(auth(userToken)).send({ items: [{ productId: product._id, qty: 1 }], addressId: addrId, ...extra });
+  const stockBefore = (await api.get(`/api/products/${product._id}`)).body.stock;
+
+  for (const bad of [
+    { deliveryDate: dayFromNow(0) }, // today is too soon
+    { deliveryDate: dayFromNow(-3) },
+    { deliveryDate: dayFromNow(s.maxDeliveryDays + 1) },
+    { deliveryDate: '2026-02-31' },
+    { deliveryDate: 'tomorrow' },
+    { deliverySlot: 'midnight' },
+  ]) assert.equal((await place(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await api.get(`/api/products/${product._id}`)).body.stock, stockBefore, 'a rejected order takes no stock');
+
+  let r = await place({});
+  assert.equal(r.status, 201);
+  assert.equal(r.body.deliveryDate, ''); // preference is optional
+  r = await place({ deliveryDate: dayFromNow(2), deliverySlot: s.deliverySlots[1].id });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.deliveryDate, dayFromNow(2));
+  assert.equal(r.body.deliverySlot, s.deliverySlots[1].id);
+  assert.equal((await place({ deliveryDate: dayFromNow(s.maxDeliveryDays) })).status, 201); // last allowed day
+  const mine = (await api.get('/api/orders/mine').set(auth(userToken))).body;
+  assert.ok(mine.some((o) => o.deliveryDate === dayFromNow(2)));
+});
+
+test('admin orders: date filters and Excel export', async () => {
+  const list = (q) => api.get(`/api/orders/admin/all?${q}`).set(auth(adminToken));
+  const all = (await list('limit=100')).body;
+  assert.ok(all.total >= 3);
+
+  assert.equal((await list(`from=${dayFromNow(0)}&to=${dayFromNow(0)}`)).body.total, all.total, 'today..today includes orders placed today');
+  assert.equal((await list(`from=${dayFromNow(1)}`)).body.total, 0, 'from tomorrow: none yet');
+  assert.equal((await list(`to=${dayFromNow(-1)}`)).body.total, 0, 'up to yesterday: none');
+  assert.equal((await list(`from=${dayFromNow(1)}&to=${dayFromNow(0)}`)).status, 400, 'from after to');
+  assert.equal((await list('from=banana')).status, 400);
+  assert.equal((await list('status=cancelled&from=' + dayFromNow(-1))).status, 200);
+
+  // export: same filters, real .xlsx, admin only
+  assert.equal((await api.get('/api/orders/admin/export').set(auth(userToken))).status, 403);
+  assert.equal((await api.get('/api/orders/admin/export')).status, 401);
+  assert.equal((await api.get('/api/orders/admin/export?from=nope').set(auth(adminToken))).status, 400);
+  const res = await binary(api.get(`/api/orders/admin/export?from=${dayFromNow(0)}`).set(auth(adminToken)));
+  assert.equal(res.status, 200);
+  assert.match(res.headers['content-type'], /spreadsheetml/);
+  assert.match(res.headers['content-disposition'], /attachment; filename="orders-\d{4}-\d{2}-\d{2}\.xlsx"/);
+  const ws = (await readSheet(res.body)).getWorksheet('Orders');
+  assert.equal(ws.getRow(1).getCell(1).value, 'Order number');
+  assert.equal(ws.rowCount - 1, all.total, 'one row per order');
+  const slotCol = ws.getRow(1).values.indexOf('Delivery slot');
+  assert.ok([...Array(ws.rowCount - 1).keys()].some((i) => ws.getRow(i + 2).values[slotCol]), 'delivery slot is exported');
+});
+
+test('products: Excel template, export and import (create, update, report bad rows)', async () => {
+  const get = (p) => binary(api.get(`/api/products/admin/${p}`).set(auth(adminToken)));
+  assert.equal((await api.get('/api/products/admin/export').set(auth(userToken))).status, 403);
+  assert.equal((await api.get('/api/products/admin/template')).status, 401);
+
+  const tpl = await get('template');
+  assert.equal(tpl.status, 200);
+  const tplWb = await readSheet(tpl.body);
+  assert.deepEqual(tplWb.getWorksheet('Products').getRow(1).values.slice(1), ['Name', 'Description', 'Price', 'Stock', 'Category', 'Brand', 'MRP', 'Colours', 'Rating', 'Rating count', 'Attributes', 'Image URL', 'Active']);
+  assert.ok(tplWb.getWorksheet('How to fill this in'));
+
+  const exp = await get('export');
+  assert.equal(exp.status, 200);
+  const expWs = (await readSheet(exp.body)).getWorksheet('Products');
+  const totalProducts = (await api.get('/api/products?limit=1&all=1').set(auth(adminToken))).body.total;
+  assert.equal(expWs.rowCount - 1, totalProducts);
+
+  // build a file: 1 new (+ new category), 1 update of an existing name in different capitals, 3 bad rows, 1 blank row
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Products');
+  ws.addRow(['Name', 'Description', 'Price', 'Stock', 'Category', 'Image URL', 'Active']);
+  ws.addRow(['Import Mug', 'A mug', 149.5, 12, 'Kitchen (import test)', '', 'Yes']);
+  ws.addRow([product.name.toUpperCase(), 'Updated by import', 130, 5, 'Groceries', '', 'No']);
+  ws.addRow(['No Price', '', '', 1, 'Groceries', '', '']);
+  ws.addRow(['Bad Stock', '', 5, 1.5, 'Groceries', '', '']);
+  ws.addRow(['Bad Image', '', 5, 1, 'Groceries', 'javascript:alert(1)', '']);
+  ws.addRow([]);
+  const buf = Buffer.from(await wb.xlsx.writeBuffer());
+  const upload = (b, name = 'p.xlsx') => api.post('/api/products/admin/import').set(auth(adminToken)).attach('file', b, name);
+
+  let r = await upload(buf);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.created, 1);
+  assert.equal(r.body.updated, 1);
+  assert.deepEqual(r.body.categoriesCreated, ['Kitchen (import test)']);
+  assert.deepEqual(r.body.failed.map((f) => f.row), [4, 5, 6]);
+  assert.match(r.body.failed[0].error, /Price/);
+  assert.match(r.body.failed[1].error, /Stock/);
+  assert.match(r.body.failed[2].error, /Image URL/);
+
+  const mug = (await api.get('/api/products?search=Import Mug').set(auth(adminToken))).body.items[0];
+  assert.equal(mug.price, 149.5);
+  assert.equal(mug.category.name, 'Kitchen (import test)');
+  const upd = (await api.get(`/api/products/${product._id}`).set(auth(adminToken))).body;
+  assert.equal(upd.description, 'Updated by import');
+  assert.equal(upd.price, 130);
+  assert.equal(upd.active, false, 'Active=No hides it');
+  assert.equal((await api.get(`/api/products/${product._id}`)).status, 404, 'shoppers no longer see it');
+  // put it back for the other tests
+  await api.put(`/api/products/${product._id}`).set(auth(adminToken)).send({ active: true, price: 120 });
+
+  // importing the same file again updates, never duplicates
+  r = await upload(buf);
+  assert.equal(r.body.created, 0);
+  assert.equal(r.body.updated, 2);
+  await api.put(`/api/products/${product._id}`).set(auth(adminToken)).send({ active: true, price: 120 });
+
+  // wrong file type, no file, no headings, not really excel, not admin
+  assert.equal((await upload(Buffer.from('a,b'), 'p.csv')).status, 400);
+  assert.equal((await api.post('/api/products/admin/import').set(auth(adminToken))).status, 400);
+  assert.equal((await upload(Buffer.from('this is not a zip'))).status, 400);
+  const noHead = new ExcelJS.Workbook(); noHead.addWorksheet('x').addRow(['foo', 'bar']);
+  r = await upload(Buffer.from(await noHead.xlsx.writeBuffer()));
+  assert.equal(r.status, 400);
+  assert.match(r.body.message, /Name, Price and Category/);
+  assert.equal((await api.post('/api/products/admin/import').set(auth(userToken)).attach('file', buf, 'p.xlsx')).status, 403);
+});
+
+test('banners: drag-and-drop order is saved, stale lists are refused', async () => {
+  const mk = async (title) => (await api.post('/api/banners').set(auth(adminToken)).send({ title, image: 'https://example.com/' + title + '.png' })).body;
+  const [a, b, c] = [await mk('Order A'), await mk('Order B'), await mk('Order C')];
+  const put = (ids, token = adminToken) => api.put('/api/banners/order').set(auth(token)).send({ ids });
+  const everyone = (await api.get('/api/banners/admin').set(auth(adminToken))).body.map((x) => x._id);
+
+  const wanted = [c._id, ...everyone.filter((id) => id !== c._id)]; // move C to the front
+  let r = await put(wanted);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.map((x) => x._id), wanted);
+  assert.deepEqual((await api.get('/api/banners/admin').set(auth(adminToken))).body.map((x) => x._id), wanted, 'order persists');
+  assert.equal((await api.get('/api/banners')).body[0]._id, c._id, 'shoppers see the new order');
+
+  assert.equal((await put(everyone.slice(1))).status, 409, 'missing one -> list is stale');
+  assert.equal((await put([...everyone, a._id])).status, 400, 'duplicate id');
+  assert.equal((await put(['nope'])).status, 400);
+  assert.equal((await put(wanted, userToken)).status, 403);
+  assert.ok(b._id);
+  for (const x of [a, b, c]) await api.delete(`/api/banners/${x._id}`).set(auth(adminToken));
+});
+
+test('store settings: contact details and map address are validated', async () => {
+  const put = (body) => api.put('/api/settings').set(auth(adminToken)).send(body);
+  let r = await put({
+    contactPhone: '+91 98765 43210', contactEmail: 'help@shop.test', storeAddress: '12 Main St, Chennai',
+    openingHours: 'Mon-Sat 9am-7pm', mapEmbedUrl: 'https://www.openstreetmap.org/export/embed.html?bbox=80.2,13.0,80.3,13.1',
+  });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.contactPhone, '+91 98765 43210');
+  assert.equal((await api.get('/api/settings')).body.storeAddress, '12 Main St, Chennai', 'public');
+  for (const bad of [{ mapEmbedUrl: 'http://insecure.test/map' }, { mapEmbedUrl: 'javascript:alert(1)' }, { contactEmail: 'nope' }, { contactPhone: 'call me' }])
+    assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  assert.equal((await put({ mapEmbedUrl: '' })).status, 200, 'can be cleared');
+  assert.equal((await api.put('/api/settings').set(auth(userToken)).send({ contactPhone: '123456' })).status, 403);
+  // the slots are read-only from the API
+  await put({ deliverySlots: [{ id: 'x', label: 'x' }], maxDeliveryDays: 999 });
+  const s = (await api.get('/api/settings')).body;
+  assert.notEqual(s.maxDeliveryDays, 999);
+  assert.ok(s.deliverySlots.some((x) => x.id === 'morning'));
+});
+
+// ---- product listing: brand / colour / price / discount / detail filters, facets, admin options ----
+const { Product: ProductModel } = await import('../src/models/Product.js');
+let plpCat;
+const plp = {}; // the listing-test products by letter
+const names = (r) => r.body.items.map((p) => p.name.replace('PLP ', '')).sort().join('');
+const inOrder = (r) => r.body.items.map((p) => p.name.replace('PLP ', '')).join('');
+
+test('products: brand, colours and MRP are validated; discount is worked out by the server', async () => {
+  plpCat = (await api.post('/api/categories').set(auth(adminToken)).send({ name: 'Listing test' })).body;
+  const make = (body) => api.post('/api/products').set(auth(adminToken)).send({ stock: 5, category: plpCat._id, ...body });
+
+  // discount / rating sent by the client are ignored
+  let r = await make({ name: 'PLP V', price: 600, mrp: 1000, brand: 'Acme Wear', colors: ['Blue', 'White'], attributes: { Collar: 'Spread', Fabric: 'Cotton' }, discount: 99, rating: 5, ratingCount: 1000 });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const v = r.body;
+  assert.equal(v.discount, 40);
+  assert.equal(v.rating, 0);
+  assert.equal(v.ratingCount, 0);
+  assert.deepEqual(v.colors, ['Blue', 'White']);
+
+  r = await make({ name: 'PLP bad', price: 600, mrp: 500 });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'MRP cannot be lower than the price');
+  r = await make({ name: 'PLP bad', price: 600, mrp: 'abc' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'MRP must be a number, 0 or more');
+  assert.equal((await make({ name: 'PLP bad', price: 600, mrp: -1 })).status, 400);
+  assert.equal((await make({ name: 'PLP bad', price: 600, colors: '{"a":1}'.replace('{', '[{').replace('}', '}]') })).status, 400);
+  assert.equal((await make({ name: 'PLP bad', price: 600, colors: Array.from({ length: 11 }, (_, i) => `Shade ${i}`) })).status, 400);
+  assert.equal((await make({ name: 'PLP bad', price: 600, brand: 'x'.repeat(61) })).status, 400);
+  assert.equal((await make({ name: 'PLP bad', price: 600, attributes: { 'a.b': 'x' } })).status, 400);
+  assert.equal((await make({ name: 'PLP bad', price: 600, attributes: { $where: 'x' } })).status, 400);
+
+  // multipart form (what the admin screen sends): colours as a JSON string; existing spellings are reused
+  r = await api.post('/api/products').set(auth(adminToken))
+    .field('name', 'PLP W').field('price', '300').field('mrp', '').field('stock', '1').field('category', plpCat._id)
+    .field('brand', '  acme WEAR ').field('colors', JSON.stringify(['blue', 'Teal', 'BLUE']))
+    .field('attributes', JSON.stringify({ collar: 'spread', fabric: 'Linen' }));
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body.brand, 'Acme Wear');
+  assert.deepEqual(r.body.colors, ['Blue', 'Teal']);
+  assert.deepEqual(r.body.attributes, { Collar: 'Spread', Fabric: 'Linen' });
+  assert.equal(r.body.mrp, 0);
+  assert.equal(r.body.discount, 0);
+  const w = r.body;
+  // comma-separated colours work too
+  r = await api.put(`/api/products/${w._id}`).set(auth(adminToken)).send({ colors: 'white, Teal' });
+  assert.deepEqual(r.body.colors, ['White', 'Teal']);
+
+  // edit: changing only the price or only the MRP re-checks the pair and re-computes the discount
+  const put = (body) => api.put(`/api/products/${v._id}`).set(auth(adminToken)).send(body);
+  r = await put({ price: 1200 });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'MRP cannot be lower than the price');
+  r = await put({ price: 500 });
+  assert.equal(r.body.discount, 50);
+  r = await put({ mrp: 400 });
+  assert.equal(r.status, 400);
+  r = await put({ mrp: 2000 });
+  assert.equal(r.body.discount, 75);
+  r = await put({ mrp: '' });
+  assert.equal(r.body.mrp, 0);
+  assert.equal(r.body.discount, 0);
+  r = await put({ discount: 80, rating: 4.9, ratingCount: 5 });
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.discount, r.body.rating, r.body.ratingCount], [0, 0, 0]);
+  // the only product using a spelling may change it
+  r = await api.put(`/api/products/${w._id}`).set(auth(adminToken)).send({ colors: ['teal'] });
+  assert.deepEqual(r.body.colors, ['teal']);
+
+  for (const p of [v, w]) assert.equal((await api.delete(`/api/products/${p._id}`).set(auth(adminToken))).status, 200);
+});
+
+test('product list: brand, colour, price, discount and detail filters + sort orders', async () => {
+  const rows = [
+    ['A', 500, 1000, 'Acme Wear', ['Blue', 'White'], { Collar: 'Spread', Fabric: 'Cotton' }, 4.5, 100],
+    ['B', 800, 1000, 'Acme Wear', ['Blue', 'Green'], { Collar: 'Spread', Fabric: 'Linen' }, 3.9, 5000],
+    ['C', 300, 0, 'Bolt', ['Red', 'Blue'], { Collar: 'Mandarin', Fabric: 'Cotton' }, 4.8, 20],
+    ['D', 2000, 2500, 'Bolt', ['Black'], { Fabric: 'Linen' }, 0, 0],
+    ['E', 100, 1000, 'Cedar', ['Green'], {}, 4.1, 900],
+  ];
+  for (const [letter, price, mrp, brand, colors, attributes, rating, ratingCount] of rows) {
+    const r = await api.post('/api/products').set(auth(adminToken)).send({ name: `PLP ${letter}`, price, mrp, brand, colors, attributes, stock: 5, category: plpCat._id });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    plp[letter] = r.body;
+    await ProductModel.updateOne({ _id: r.body._id }, { rating, ratingCount }); // ratings never come from the admin form
+  }
+  const hidden = await api.post('/api/products').set(auth(adminToken)).send({ name: 'PLP H', price: 50, mrp: 100, brand: 'Hidden Co', colors: ['Purple'], attributes: { Lining: 'Satin' }, active: false, category: plpCat._id });
+  assert.equal(hidden.status, 201);
+  assert.deepEqual([plp.A.discount, plp.B.discount, plp.C.discount, plp.D.discount, plp.E.discount], [50, 20, 0, 20, 90]);
+
+  const list = (qs = '') => api.get(`/api/products?category=${plpCat._id}&limit=60${qs}`);
+  let r = await list();
+  assert.equal(r.body.total, 5);
+  for (const key of ['brand', 'colors', 'mrp', 'discount', 'rating', 'ratingCount']) assert.ok(key in r.body.items[0], `${key} is in the list`);
+
+  assert.equal(names(await list('&brand=Acme%20Wear')), 'AB');
+  assert.equal(names(await list('&brand=Acme%20Wear&brand=Cedar')), 'ABE');
+  assert.equal(names(await list('&brand=Nobody')), '');
+  assert.equal(names(await list('&color=Green')), 'BE');
+  assert.equal(names(await list('&color=Green&color=Red')), 'BCE');
+  assert.equal(names(await list('&brand=Bolt&color=Blue')), 'C', 'different filters are AND');
+  assert.equal(names(await list('&minPrice=300&maxPrice=800')), 'ABC');
+  assert.equal(names(await list('&minPrice=801')), 'D');
+  assert.equal(names(await list('&maxPrice=100')), 'E');
+  assert.equal(names(await list('&discount=40')), 'AE');
+  assert.equal(names(await list('&discount=20')), 'ABDE');
+  assert.equal(names(await list('&attr.Collar=Spread')), 'AB');
+  assert.equal(names(await list('&attr.Collar=Spread&attr.Fabric=Linen')), 'B');
+  assert.equal(names(await list('&attr.Fabric=Cotton&attr.Fabric=Linen')), 'ABCD');
+  assert.equal(names(await list('&attr.Collar=Spread&attr.Collar=Mandarin&color=Blue&maxPrice=500')), 'AC');
+  assert.equal(names(await list('&search=acme')), 'AB', 'search also looks at the brand');
+
+  // bad numbers
+  for (const qs of ['&minPrice=abc', '&maxPrice=-1', '&discount=lots', '&discount=101', '&minPrice=1&minPrice=2']) {
+    r = await list(qs);
+    assert.equal(r.status, 400, qs);
+    assert.ok(r.body.message);
+  }
+  // nothing from the address bar can turn into a database operator
+  assert.equal((await list('&attr.$where=1&attr.a.b=1&attr.=x')).body.total, 5);
+  assert.equal((await list('&brand[$ne]=x&color[$regex]=.*')).body.total, 5);
+  assert.equal((await list('&brand=$ne')).body.total, 0);
+
+  // hidden products: only for an admin asking for all
+  assert.equal(names(await list('&brand=Hidden%20Co')), '');
+  assert.equal(names(await list('&brand=Hidden%20Co&all=1').set(auth(adminToken))), 'H');
+
+  assert.equal(inOrder(await list('&sort=price_asc')), 'ECABD');
+  assert.equal(inOrder(await list('&sort=price_desc')), 'DBACE');
+  assert.equal(inOrder(await list('&sort=discount')), 'EABDC');
+  assert.equal(inOrder(await list('&sort=rating')), 'CAEBD');
+  assert.equal(inOrder(await list('&sort=new')), 'EDCBA');
+  assert.equal(inOrder(await list('&sort=recommended')), 'BEACD');
+  assert.equal(inOrder(await list('&sort=nonsense')), 'BEACD', 'unknown sort = recommended');
+  assert.equal(inOrder(await list()), 'BEACD');
+  // paging keeps the order
+  const p1 = await api.get(`/api/products?category=${plpCat._id}&sort=price_asc&limit=2&page=1`);
+  const p3 = await api.get(`/api/products?category=${plpCat._id}&sort=price_asc&limit=2&page=3`);
+  assert.equal(inOrder(p1) + inOrder(p3), 'ECD');
+  assert.equal(p1.body.pages, 3);
+
+  // a single product carries the new fields too
+  r = await api.get(`/api/products/${plp.A._id}`);
+  assert.deepEqual([r.body.brand, r.body.mrp, r.body.discount, r.body.rating, r.body.ratingCount], ['Acme Wear', 1000, 50, 4.5, 100]);
+});
+
+test('facets: counted from the database, each without its own filter', async () => {
+  const facets = async (qs = '') => {
+    const r = await api.get(`/api/products/facets?category=${plpCat._id}${qs}`);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    return r.body;
+  };
+  const pairs = (list) => list.map((x) => `${x.value}:${x.count}`).join(' ');
+
+  let f = await facets();
+  assert.equal(f.total, 5);
+  assert.equal(pairs(f.brands), 'Acme Wear:2 Bolt:2 Cedar:1'); // count desc, then name; the hidden product is not counted
+  assert.equal(pairs(f.colors), 'Blue:3 Green:2 Black:1 Red:1 White:1');
+  assert.deepEqual(f.price, { min: 100, max: 2000 });
+  assert.equal(pairs(f.discounts), '10:4 20:4 30:2 40:2');
+  assert.deepEqual(f.attributes.map((a) => a.name), ['Collar', 'Fabric']);
+  assert.equal(pairs(f.attributes[0].values), 'Spread:2 Mandarin:1');
+  assert.equal(pairs(f.attributes[1].values), 'Cotton:2 Linen:2');
+
+  // ticking a brand keeps the other brands, but narrows everything else
+  f = await facets('&brand=Cedar');
+  assert.equal(f.total, 1);
+  assert.equal(pairs(f.brands), 'Acme Wear:2 Bolt:2 Cedar:1');
+  assert.equal(pairs(f.colors), 'Green:1');
+  assert.deepEqual(f.price, { min: 100, max: 100 });
+  assert.equal(pairs(f.discounts), '10:1 20:1 30:1 40:1');
+  assert.deepEqual(f.attributes, []);
+
+  f = await facets('&color=Green');
+  assert.equal(f.total, 2);
+  assert.equal(pairs(f.colors), 'Blue:3 Green:2 Black:1 Red:1 White:1');
+  assert.equal(pairs(f.brands), 'Acme Wear:1 Cedar:1');
+
+  // the price range ignores the price filter (so the slider keeps its ends)
+  f = await facets('&minPrice=300&maxPrice=800');
+  assert.equal(f.total, 3);
+  assert.deepEqual(f.price, { min: 100, max: 2000 });
+  assert.equal(pairs(f.brands), 'Acme Wear:2 Bolt:1');
+
+  f = await facets('&discount=40');
+  assert.equal(f.total, 2);
+  assert.equal(pairs(f.discounts), '10:4 20:4 30:2 40:2');
+  assert.equal(pairs(f.brands), 'Acme Wear:1 Cedar:1');
+  // a step nobody reaches is left out
+  f = await facets('&brand=Bolt');
+  assert.equal(pairs(f.discounts), '10:1 20:1');
+
+  // a detail keeps its own values, the other details are narrowed
+  f = await facets('&attr.Collar=Spread');
+  assert.equal(f.total, 2);
+  assert.equal(pairs(f.attributes[0].values), 'Spread:2 Mandarin:1');
+  assert.equal(pairs(f.attributes[1].values), 'Cotton:1 Linen:1');
+  f = await facets('&attr.Collar=Spread&attr.Fabric=Linen');
+  assert.equal(f.total, 1);
+  assert.equal(pairs(f.attributes[0].values), 'Spread:1'); // Collar among the Linen ones
+  assert.equal(pairs(f.attributes[1].values), 'Cotton:1 Linen:1'); // Fabric among the Spread ones
+
+  // nothing matches
+  f = await facets('&search=zzz-nothing');
+  assert.deepEqual(f, { total: 0, brands: [], colors: [], price: { min: 0, max: 0 }, discounts: [], attributes: [] });
+  assert.equal((await api.get('/api/products/facets?minPrice=x')).status, 400);
+  assert.equal((await api.get('/api/products/facets?category=nope')).status, 400);
+
+  // across the whole shop, and never a hidden product
+  const all = (await api.get('/api/products/facets')).body;
+  assert.equal(all.total, (await api.get('/api/products?limit=1')).body.total);
+  assert.ok(!all.brands.some((b) => b.value === 'Hidden Co' || b.value === ''));
+  assert.ok(!all.attributes.some((a) => a.name === 'Lining'));
+});
+
+test('options for the admin form: admin only, every product, alphabetical', async () => {
+  assert.equal((await api.get('/api/products/options')).status, 401);
+  assert.equal((await api.get('/api/products/options').set(auth(userToken))).status, 403);
+  const r = await api.get('/api/products/options').set(auth(adminToken));
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.brands, ['Acme Wear', 'Bolt', 'Cedar', 'Hidden Co']);
+  assert.deepEqual(r.body.colors, ['Black', 'Blue', 'Green', 'Purple', 'Red', 'White']);
+  const byName = Object.fromEntries(r.body.attributes.map((a) => [a.name, a.values]));
+  assert.deepEqual(byName.Collar, ['Mandarin', 'Spread']);
+  assert.deepEqual(byName.Fabric, ['Cotton', 'Linen']);
+  assert.deepEqual(byName.Lining, ['Satin']);
+  assert.deepEqual(r.body.attributes.map((a) => a.name), [...r.body.attributes.map((a) => a.name)].sort((a, b) => a.localeCompare(b)));
+});
+
+test('demo pictures (SVG) in the uploads folder are served as images', async () => {
+  const { productSvg, buildDemoCatalog } = await import('../src/seed-catalog.js');
+  const svg = productSvg('shirt', 'Blue');
+  assert.doesNotMatch(svg, /<script|\son\w+=|href|foreignObject/i);
+  fs.writeFileSync(path.join(process.env.UPLOAD_DIR, 'demo-cat-test.svg'), svg);
+  const r = await api.get('/uploads/demo-cat-test.svg');
+  assert.equal(r.status, 200);
+  assert.match(r.headers['content-type'], /^image\/svg\+xml/);
+
+  // the catalogue itself: same every time, unique names, sensible numbers
+  const items = buildDemoCatalog();
+  assert.deepEqual(items, buildDemoCatalog());
+  assert.ok(items.length >= 125 && items.length <= 135);
+  assert.equal(new Set(items.map((p) => p.name.toLowerCase())).size, items.length);
+  assert.equal(new Set(items.map((p) => p.file)).size, items.length);
+  for (const p of items) {
+    assert.ok(p.brand && p.colors.length >= 1 && p.colors.length <= 3 && p.price > 0, p.name);
+    assert.ok(p.mrp === 0 || p.mrp >= p.price, p.name);
+    assert.ok(p.rating === 0 || (p.rating >= 3.2 && p.rating <= 4.8), p.name);
+  }
+});
+
+test('products Excel: the new columns are exported and imported', async () => {
+  const HEAD = ['Name', 'Description', 'Price', 'Stock', 'Category', 'Brand', 'MRP', 'Colours', 'Rating', 'Rating count', 'Attributes', 'Image URL', 'Active'];
+  const get = (p) => binary(api.get(`/api/products/admin/${p}`).set(auth(adminToken)));
+  const upload = (b) => api.post('/api/products/admin/import').set(auth(adminToken)).attach('file', b, 'p.xlsx');
+  const rowOf = (ws, name) => {
+    for (let i = 2; i <= ws.rowCount; i++) if (ws.getRow(i).getCell(1).value === name) return ws.getRow(i).values.slice(1);
+    return null;
+  };
+
+  const exp = await get('export');
+  const expWs = (await readSheet(exp.body)).getWorksheet('Products');
+  assert.deepEqual(expWs.getRow(1).values.slice(1), HEAD);
+  const a = rowOf(expWs, 'PLP A');
+  assert.deepEqual(a.slice(2, 11), [500, 5, 'Listing test', 'Acme Wear', 1000, 'Blue, White', 4.5, 100, 'Collar: Spread; Fabric: Cotton']);
+
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Products');
+  ws.addRow(HEAD);
+  ws.addRow(['Sheet Kurta', 'From a sheet', 750, 4, 'Listing test', 'acme wear', 1000, 'blue, Maroon, BLUE', 4.26, 1234, 'collar: spread; Sleeve: Long', '', 'Yes']);
+  ws.addRow(['Sheet Plain', '', 90, 1, 'Listing test', '', '', '', '', '', '', '', '']);
+  ws.addRow(['Sheet Bad MRP', '', 500, 1, 'Listing test', '', 400, '', '', '', '', '', '']);
+  ws.addRow(['Sheet Bad Attr', '', 500, 1, 'Listing test', '', '', '', '', '', 'no colon here', '', '']);
+  ws.addRow(['Sheet Bad Rating', '', 500, 1, 'Listing test', '', '', '', 9, '', '', '', '']);
+  ws.addRow(['Sheet Bad Count', '', 500, 1, 'Listing test', '', '', '', 4, 1.5, '', '', '']);
+  ws.addRow(['Sheet Bad Name', '', 500, 1, 'Listing test', '', '', '', '', '', 'a.b: c', '', '']);
+  let r = await upload(Buffer.from(await wb.xlsx.writeBuffer()));
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.created, 2, JSON.stringify(r.body));
+  assert.deepEqual(r.body.failed.map((f) => f.row), [4, 5, 6, 7, 8]);
+  assert.match(r.body.failed[0].error, /MRP cannot be lower/);
+  assert.match(r.body.failed[1].error, /Attributes must look like/);
+  assert.match(r.body.failed[2].error, /Rating/);
+  assert.match(r.body.failed[3].error, /Rating count/);
+  assert.match(r.body.failed[4].error, /not allowed/);
+
+  const find = async (name) => (await api.get(`/api/products?search=${encodeURIComponent(name)}&all=1`).set(auth(adminToken))).body.items.find((p) => p.name === name);
+  const kurta = await find('Sheet Kurta');
+  assert.equal(kurta.brand, 'Acme Wear', 'existing spelling reused');
+  assert.deepEqual(kurta.colors, ['Blue', 'Maroon']);
+  assert.deepEqual([kurta.price, kurta.mrp, kurta.discount, kurta.rating, kurta.ratingCount], [750, 1000, 25, 4.3, 1234]);
+  assert.deepEqual(kurta.attributes, { Collar: 'Spread', Sleeve: 'Long' });
+  const plain = await find('Sheet Plain');
+  assert.deepEqual([plain.brand, plain.colors, plain.mrp, plain.discount, plain.rating], ['', [], 0, 0, 0]);
+
+  // round trip: the export, uploaded as it is, changes nothing
+  const before = await find('PLP A');
+  const again = await get('export');
+  r = await upload(again.body);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(r.body.created, 0);
+  assert.deepEqual(r.body.failed, []);
+  const afterTrip = await find('PLP A');
+  for (const key of ['brand', 'colors', 'price', 'mrp', 'discount', 'rating', 'ratingCount', 'attributes', 'stock', 'active']) assert.deepEqual(afterTrip[key], before[key], key);
+  assert.deepEqual((await find('Sheet Kurta')).attributes, kurta.attributes);
+
+  // an old-style sheet (no new columns) leaves brand, colours and details alone, and still re-computes the discount
+  const old = new ExcelJS.Workbook();
+  const ows = old.addWorksheet('Products');
+  ows.addRow(['Name', 'Price', 'Category']);
+  ows.addRow(['PLP A', 250, 'Listing test']);
+  r = await upload(Buffer.from(await old.xlsx.writeBuffer()));
+  assert.equal(r.body.updated, 1, JSON.stringify(r.body));
+  const kept = await find('PLP A');
+  assert.deepEqual([kept.price, kept.brand, kept.mrp, kept.discount, kept.colors, kept.attributes.Collar], [250, 'Acme Wear', 1000, 75, ['Blue', 'White'], 'Spread']);
+  // ... and it may not push the price above the saved MRP
+  const high = new ExcelJS.Workbook();
+  const hws = high.addWorksheet('Products');
+  hws.addRow(['Name', 'Price', 'Category']);
+  hws.addRow(['PLP A', 5000, 'Listing test']);
+  r = await upload(Buffer.from(await high.xlsx.writeBuffer()));
+  assert.match(r.body.failed[0].error, /MRP cannot be lower/);
+
+  // the template has the new headings and explains them
+  const tpl = await readSheet((await get('template')).body);
+  assert.deepEqual(tpl.getWorksheet('Products').getRow(1).values.slice(1), HEAD);
+  const help = tpl.getWorksheet('How to fill this in').getColumn(1).values.join('\n');
+  for (const word of ['Brand', 'MRP', 'Colours', 'Rating', 'Attributes']) assert.match(help, new RegExp(word));
+});
+
+test('admin products table: stock and status filters, admin-only', async () => {
+  const cat = (await api.post('/api/categories').set(auth(adminToken)).send({ name: 'StockFilterCat' })).body;
+  for (const p of [
+    { name: 'SF out', price: 10, stock: 0 },
+    { name: 'SF low', price: 10, stock: 3 },
+    { name: 'SF plenty', price: 10, stock: 40, active: false },
+  ]) assert.equal((await api.post('/api/products').set(auth(adminToken)).send({ ...p, category: cat._id })).status, 201);
+  const q = (qs, token) => { const r = api.get(`/api/products?category=${cat._id}&${qs}`); return token ? r.set(auth(token)) : r; };
+  const names = (res) => res.body.items.map((p) => p.name).sort();
+  assert.deepEqual(names(await q('all=1&stock=out', adminToken)), ['SF out']);
+  assert.deepEqual(names(await q('all=1&stock=low', adminToken)), ['SF low']);
+  assert.deepEqual(names(await q('all=1&stock=in', adminToken)), ['SF low', 'SF plenty']);
+  assert.deepEqual(names(await q('all=1&status=hidden', adminToken)), ['SF plenty']);
+  assert.equal((await q('all=1&sort=stock_desc', adminToken)).body.items[0].name, 'SF plenty');
+  assert.equal((await q('all=1&sort=stock_asc', adminToken)).body.items[0].name, 'SF out');
+  assert.equal((await q('all=1&stock=nope', adminToken)).status, 400);
+  // a shopper cannot use status=hidden to see hidden products
+  assert.deepEqual(names(await q('all=1&status=hidden')), ['SF low', 'SF out']);
+  assert.deepEqual(names(await q('all=1&status=hidden', userToken)), ['SF low', 'SF out']);
+});

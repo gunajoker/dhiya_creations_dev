@@ -8,6 +8,8 @@ import Cart from './pages/Cart.jsx';
 import Checkout from './pages/Checkout.jsx';
 import Orders from './pages/Orders.jsx';
 import Addresses from './pages/Addresses.jsx';
+import Contact from './pages/Contact.jsx';
+import Invoice from './pages/Invoice.jsx';
 import AdminLayout from './pages/admin/AdminLayout.jsx';
 import Dashboard from './pages/admin/Dashboard.jsx';
 import Products from './pages/admin/Products.jsx';
@@ -19,14 +21,15 @@ import { useSettings } from './context/SettingsContext.jsx';
 
 export default function App() {
   const { settings } = useSettings();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   // The shop and the admin area use the full screen width; cart, checkout, orders... stay in a narrower column.
   const wide = pathname === '/' || pathname.startsWith('/admin');
   return (
     <>
       <Navbar />
       {/* The banner runs edge to edge, outside the padded page column */}
-      {pathname === '/' && <BannerSlider />}
+      {/* banner only on the plain home page, not above a product listing (search, category, filters) */}
+      {pathname === '/' && !search && <BannerSlider />}
       <main className={`container ${wide ? 'wide' : ''} ${pathname === '/' ? 'home' : ''}`}>
         <Routes>
           <Route path="/" element={<Shop />} />
@@ -34,6 +37,8 @@ export default function App() {
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Protected><Checkout /></Protected>} />
           <Route path="/orders" element={<Protected><Orders /></Protected>} />
+          <Route path="/orders/:id/invoice" element={<Protected><Invoice /></Protected>} />
+          <Route path="/contact" element={<Contact />} />
           <Route path="/addresses" element={<Protected><Addresses /></Protected>} />
           <Route path="/admin" element={<Protected admin><AdminLayout /></Protected>}>
             <Route index element={<Dashboard />} />
@@ -47,7 +52,7 @@ export default function App() {
         </Routes>
       </main>
       <footer className="footer muted small">
-        © {new Date().getFullYear()} {settings.storeName}{settings.supportText && ` · ${settings.supportText}`} · Cash on delivery
+        © {new Date().getFullYear()} {settings.storeName}{settings.supportText && ` · ${settings.supportText}`} · Cash on delivery · <Link to="/contact">Contact</Link>
       </footer>
     </>
   );

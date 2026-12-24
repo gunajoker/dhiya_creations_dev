@@ -34,3 +34,32 @@ export async function api(path, { method = 'GET', body, form } = {}) {
 
 // Uploaded images are served by the API server as "/uploads/...".
 export const imageSrc = (p) => (p && p.startsWith('/uploads/') ? BASE + p : p || '');
+
+// Downloads a file the API generates (Excel exports etc.) with the login token, then saves it in the browser.
+// The file name comes from the server's Content-Disposition header; `fallbackName` is used if there is none.
+export async function download(path, fallbackName = 'download') {
+  const headers = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let res;
+  try {
+    res = await fetch(`${BASE}/api${path}`, { headers });
+  } catch {
+    throw new Error('Cannot reach the server. Is it running?');
+  }
+  if (!res.ok) {
+    if (res.status === 401 && token) window.dispatchEvent(new Event('auth:expired'));
+    const data = await res.json().catch(() => null);
+    throw new Error(data?.message || 'Download failed');
+  }
+  const name = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') || '')?.[1] || fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return name;
+}

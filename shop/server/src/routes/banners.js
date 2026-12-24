@@ -69,6 +69,23 @@ router.post(
   })
 );
 
+// Drag-and-drop ordering: body { ids: [every banner id, in the new order] }. Must list all banners exactly once,
+// so a stale screen can't silently scramble the order (declared before "/:id").
+router.put(
+  '/order',
+  requireAuth,
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const ids = Array.isArray(req.body.ids) ? req.body.ids.map(String) : [];
+    if (!ids.every(isId) || new Set(ids).size !== ids.length) throw new HttpError(400, 'ids must be a list of different banner ids');
+    const existing = (await Banner.find().select('_id').lean()).map((b) => String(b._id));
+    if (existing.length !== ids.length || !existing.every((id) => ids.includes(id)))
+      throw new HttpError(409, 'The banner list has changed. Refresh the page and try again.');
+    await Banner.bulkWrite(ids.map((id, i) => ({ updateOne: { filter: { _id: id }, update: { sortOrder: i } } })));
+    res.json(await Banner.find().sort('sortOrder createdAt').lean());
+  })
+);
+
 router.put(
   '/:id',
   requireAuth,

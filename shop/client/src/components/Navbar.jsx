@@ -26,9 +26,10 @@ export default function Navbar() {
   const menuRef = useRef(null);
   const pointerType = useRef('mouse');
 
-  // Reload categories whenever the shopper lands on the home page (admins may have changed them).
+  // Load the menu categories on every page (a refresh on /cart must not lose them), and reload when the shopper
+  // comes back to the home page (admins may have changed them meanwhile).
   useEffect(() => {
-    if (onHome) api('/categories').then(setCategories).catch(() => {});
+    api('/categories').then(setCategories).catch(() => {});
   }, [onHome]);
 
   // Keep the search box in step with the address bar (back button, clicking a category...).

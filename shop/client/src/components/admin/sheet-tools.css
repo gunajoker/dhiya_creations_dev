@@ -1,0 +1,16 @@
+/* Excel import/export toolbar on the admin Products page */
+.sheet-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.sheet-tools .btn { padding: 0.45rem 0.8rem; font-size: 0.92rem; white-space: nowrap; }
+.sheet-tip { margin: 0 0 0.6rem; }
+
+/* result dialog */
+.import-result h4 { margin: 0.8rem 0 0.3rem; font-size: 0.95rem; }
+.import-result p { margin: 0.3rem 0; }
+.import-cats { margin: 0.2rem 0; padding-left: 1.2rem; }
+.import-failed { max-height: 45vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; margin: 0.5rem 0; }
+.import-failed table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.import-failed th, .import-failed td { text-align: left; padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+.import-failed th { position: sticky; top: 0; background: #f6f7f9; }
+
+/* visually hidden but available to screen readers (used for the table caption) */
+.import-result .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }

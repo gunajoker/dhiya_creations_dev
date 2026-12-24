@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import ExcelJS from 'exceljs';
 import crypto from 'node:crypto';
 import { Order } from '../models/Order.js';
 import { Product } from '../models/Product.js';
@@ -17,6 +18,56 @@ const orderNumber = () =>
 
 const ADDRESS_FIELDS = ['fullName', 'phone', 'line1', 'line2', 'city', 'state', 'postalCode', 'country'];
 const snapshotAddress = (a) => Object.fromEntries(ADDRESS_FIELDS.map((k) => [k, a[k] ?? '']));
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const dayString = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+
+// A calendar day typed as YYYY-MM-DD -> a Date at local midnight (or null when empty). Rejects 2026-02-31 and the like.
+function readDay(v, label) {
+  const s = str(v);
+  if (!s) return null;
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(s) ? new Date(s + 'T00:00:00') : null;
+  if (!d || Number.isNaN(+d) || dayString(d) !== s) throw new HttpError(400, `${label} must be a date like 2026-12-31`);
+  return d;
+}
+
+// Delivery preference from checkout: optional day (tomorrow .. maxDeliveryDays ahead) and optional time slot.
+function readDelivery(body, settings) {
+  let deliveryDate = '';
+  const day = readDay(body.deliveryDate, 'Delivery date');
+  if (day) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const ahead = Math.round((day - today) / 86400000);
+    const max = Number(settings.maxDeliveryDays) || 30;
+    if (ahead < 1) throw new HttpError(400, 'Pick a delivery date from tomorrow onwards');
+    if (ahead > max) throw new HttpError(400, `Pick a delivery date within the next ${max} days`);
+    deliveryDate = dayString(day);
+  }
+  const slot = str(body.deliverySlot);
+  if (slot && !(settings.deliverySlots || []).some((x) => x.id === slot)) throw new HttpError(400, 'Pick one of the delivery time slots');
+  return { deliveryDate, deliverySlot: slot };
+}
+
+// Admin list/export filters: ?status=&search=&from=YYYY-MM-DD&to=YYYY-MM-DD (the "to" day is included).
+function adminFilter(query) {
+  const filter = {};
+  if (query.status) {
+    if (!ORDER_STATUSES.includes(query.status)) throw new HttpError(400, 'Unknown status');
+    filter.status = query.status;
+  }
+  const search = str(query.search);
+  if (search) filter.orderNumber = new RegExp(escapeRegex(search), 'i');
+  const from = readDay(query.from, 'From date');
+  const to = readDay(query.to, 'To date');
+  if (from && to && from > to) throw new HttpError(400, 'The From date must not be after the To date');
+  if (from || to) {
+    filter.createdAt = {};
+    if (from) filter.createdAt.$gte = from;
+    if (to) filter.createdAt.$lt = new Date(to.getFullYear(), to.getMonth(), to.getDate() + 1);
+  }
+  return filter;
+}
 
 // Adds a "canCancel" flag so the UI never has to know the status rules.
 const present = (o) => {
@@ -41,7 +92,7 @@ async function cancelIfAllowed(filter) {
 
 // ---------- Customer ----------
 
-// Place an order. Body: { items: [{productId, qty}], addressId | address, saveAddress? }
+// Place an order. Body: { items: [{productId, qty}], addressId | address, saveAddress?, deliveryDate?, deliverySlot? }
 // Prices, stock and delivery fee are always taken from the database, never from the client.
 router.post(
   '/',
@@ -77,6 +128,7 @@ router.post(
     }
 
     const settings = await getStoreSettings();
+    const delivery = readDelivery(req.body, settings);
     const deliveryFee = Math.max(0, Number(settings.deliveryFee) || 0);
     const items = [...wanted].map(([id, qty]) => {
       const p = byId.get(id);
@@ -103,6 +155,7 @@ router.post(
         deliveryFee,
         total: Math.round((subtotal + deliveryFee) * 100) / 100,
         paymentMethod: 'COD',
+        ...delivery,
         status: 'placed',
         statusHistory: [{ status: 'placed', at: new Date() }],
       });
@@ -141,13 +194,7 @@ router.get(
   asyncHandler(async (req, res) => {
     const page = Math.max(1, parseInt(req.query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(req.query.limit) || 20));
-    const filter = {};
-    if (req.query.status) {
-      if (!ORDER_STATUSES.includes(req.query.status)) throw new HttpError(400, 'Unknown status');
-      filter.status = req.query.status;
-    }
-    const search = str(req.query.search);
-    if (search) filter.orderNumber = new RegExp(escapeRegex(search), 'i');
+    const filter = adminFilter(req.query);
 
     const [orders, total] = await Promise.all([
       Order.find(filter)
@@ -159,6 +206,57 @@ router.get(
       Order.countDocuments(filter),
     ]);
     res.json({ items: orders.map(present), total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  })
+);
+
+// Excel download of the orders matching the same filters as the list above (newest first, at most 5000 rows).
+router.get(
+  '/admin/export',
+  requireAdmin,
+  asyncHandler(async (req, res) => {
+    const orders = await Order.find(adminFilter(req.query)).populate('user', 'name email').sort('-createdAt').limit(5000).lean();
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Orders');
+    ws.columns = [
+      { header: 'Order number', key: 'orderNumber', width: 20 },
+      { header: 'Placed on', key: 'placed', width: 20 },
+      { header: 'Customer', key: 'customer', width: 22 },
+      { header: 'Email', key: 'email', width: 28 },
+      { header: 'Status', key: 'status', width: 16 },
+      { header: 'Items', key: 'items', width: 46 },
+      { header: 'Subtotal', key: 'subtotal', width: 12 },
+      { header: 'Delivery fee', key: 'deliveryFee', width: 12 },
+      { header: 'Total', key: 'total', width: 12 },
+      { header: 'Payment', key: 'paymentMethod', width: 10 },
+      { header: 'Delivery date', key: 'deliveryDate', width: 14 },
+      { header: 'Delivery slot', key: 'deliverySlot', width: 14 },
+      { header: 'Deliver to', key: 'address', width: 60 },
+    ];
+    ws.getRow(1).font = { bold: true };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    for (const o of orders) {
+      const a = o.address || {};
+      ws.addRow({
+        orderNumber: o.orderNumber,
+        placed: o.createdAt,
+        customer: o.user?.name || '',
+        email: o.user?.email || '',
+        status: o.status,
+        items: o.items.map((i) => `${i.name} x ${i.qty}`).join('; '),
+        subtotal: o.subtotal,
+        deliveryFee: o.deliveryFee,
+        total: o.total,
+        paymentMethod: o.paymentMethod,
+        deliveryDate: o.deliveryDate || '',
+        deliverySlot: o.deliverySlot || '',
+        address: [a.fullName, a.phone, a.line1, a.line2, a.city, a.state, a.postalCode, a.country].filter(Boolean).join(', '),
+      });
+    }
+    ws.getColumn('placed').numFmt = 'yyyy-mm-dd hh:mm';
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="orders-${dayString(new Date())}.xlsx"`);
+    await wb.xlsx.write(res);
+    res.end();
   })
 );
 
