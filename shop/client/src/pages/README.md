@@ -2,7 +2,7 @@
 
 # pages
 
-Customer-facing pages, routed in `../App.jsx`. Admin pages are in [admin](admin/README.md).
+Customer-facing pages, routed in `../App.jsx`. Admin pages are in [admin](admin/README.md); the pages shown inside the order tracking iframes are in [embed](embed/README.md).
 
 | File | Description |
 | --- | --- |
@@ -14,6 +14,9 @@ Customer-facing pages, routed in `../App.jsx`. Admin pages are in [admin](admin/
 | `Invoice.jsx` | Printable invoice for one order (route `/orders/:id/invoice`) with a Print / Save as PDF button |
 | `Contact.jsx` | Contact page (route `/contact`, linked from the footer): address, phone, email, opening hours, map iframe and an "Open in Google Maps" link; shows an empty state when the admin has not filled in any details |
 | `Addresses.jsx` | Manage saved addresses (add, edit, delete, set default) |
+| `Profile.jsx` | My profile (route `/profile`, login required): name / email form, change-password form, sortable "Order history" table with a status filter, totals row and Track / Invoice / Cancel per order, and the order tracking iframe (when tracking is on) |
+| `Track.jsx` | "Track your order" page (route `/track`, login required): the same tracking iframe, `?order=ORD-...` opens that order; shows "Order tracking is switched off" when the setting is off |
+| `profile.css` | Styles for the profile page (form cards, order history table) and the tracking section; also imported by `Track.jsx` |
 | `checkout-delivery.css` | Styles for the delivery-time step and payment options of `Checkout.jsx` |
 | `invoice.css` | Invoice layout, including the print styles |
 | `contact.css` | Styles for the Contact page |
@@ -21,4 +24,4 @@ Customer-facing pages, routed in `../App.jsx`. Admin pages are in [admin](admin/
 
 ## Toast messages
 
-Customer pages show short toast notifications (via `useToast()` from `../context/ToastContext.jsx`) for user actions and their failures, such as add to cart, placing an order, cancelling an order, saving addresses, and login/logout.
+Customer pages show short toast notifications (via `useToast()` from `../context/ToastContext.jsx`) for user actions and their failures, such as add to cart, placing an order, cancelling an order, saving addresses, updating the profile or password, and login/logout.

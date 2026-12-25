@@ -26,7 +26,8 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const onExpired = () => {
       logout();
-      toast.info('Your session expired. Please log in again.');
+      // The tracking iframes load this app too: the page around them shows the message, the frame stays quiet.
+      if (window.parent === window) toast.info('Your session expired. Please log in again.');
     };
     window.addEventListener('auth:expired', onExpired);
     return () => window.removeEventListener('auth:expired', onExpired);
@@ -39,6 +40,12 @@ export function AuthProvider({ children }) {
     return d.user;
   };
 
+  // After a profile change the server sends the updated user and a fresh token: replace both.
+  const applyAuth = useCallback(({ user: nextUser, token }) => {
+    if (token) setToken(token);
+    if (nextUser) setUser(nextUser);
+  }, []);
+
   const value = {
     user,
     loading,
@@ -46,6 +53,8 @@ export function AuthProvider({ children }) {
     login: (email, password) => authenticate('/auth/login', { email, password }),
     register: (name, email, password) => authenticate('/auth/register', { name, email, password }),
     logout,
+    applyAuth,
+    updateUser: applyAuth,
   };
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

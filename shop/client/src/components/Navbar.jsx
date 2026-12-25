@@ -123,6 +123,7 @@ export default function Navbar() {
                 {user ? (
                   <>
                     <div className="dropdown-head"><strong>Hello, {user.name.split(' ')[0]}</strong><span className="muted small">{user.email}</span></div>
+                    <Link role="menuitem" to="/profile"><UserIcon size={18} /> My profile</Link>
                     <Link role="menuitem" to="/orders"><OrdersIcon size={18} /> My orders</Link>
                     <Link role="menuitem" to="/addresses"><PinIcon size={18} /> Saved addresses</Link>
                     {isAdmin && <Link role="menuitem" to="/admin"><DashboardIcon size={18} /> Admin panel</Link>}

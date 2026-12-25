@@ -12,7 +12,7 @@ Admin pages under `/admin` (admin login required).
 | `Categories.jsx` | Add, rename, delete categories; "Show in top menu" checkbox per category with an "X of 5 slots used" counter (unticked boxes are locked when 5 are in the menu) |
 | `AdminOrders.jsx` | All orders with status filter, search and From / To date pickers; Export Excel of the filtered orders; delivery-preference pill per order; move orders forward or cancel |
 | `Banners.jsx` | Add, edit, delete and hide homepage banner slides (route `/admin/banners`); drag-and-drop reordering (plus up / down buttons) and a drag-and-drop image upload zone, or an image URL; link (no numeric display-order field any more) |
-| `StoreSettings.jsx` | Store name, tagline, logo, colour, currency symbol, delivery fee, banner slide time, support text, and the "Contact & location" section (phone, email, address, opening hours, map embed URL); the form waits until the settings have loaded |
+| `StoreSettings.jsx` | Store name, tagline, logo, colour, currency symbol, delivery fee, banner slide time, support text, and the "Contact & location" section (phone, email, address, opening hours, map embed URL) and the "Show order tracking widget" checkbox; the form waits until the settings have loaded |
 | `orders-tools.css` | Styles for the date filters and Export button on `AdminOrders.jsx` and the "Contact & location" group on `StoreSettings.jsx` |
 | `product-form.css` | Styles for the product form extras on `Products.jsx` (MRP note and discount preview, colour chips, struck-through MRP in the table) and the filter row above the table |
 | `banners-dnd.css` | Styles for banner drag-and-drop (rows, handle, drop zone) |

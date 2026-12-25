@@ -4,4 +4,4 @@
 
 | File | Description |
 | --- | --- |
-| `storeConfig.js` | Default store settings (incl. `bannerIntervalSeconds`, default 5), order statuses, cancellable statuses, payment methods (`COD` only) |
+| `storeConfig.js` | Default store settings (incl. `bannerIntervalSeconds`, default 5, and `showOrderTracking`, default on), order statuses, `ORDER_STATUS_LABELS` (customer wording per status), `TRACKING_STEPS` (the five steps of the order tracker), cancellable statuses, payment methods (`COD` only) |

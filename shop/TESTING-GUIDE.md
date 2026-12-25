@@ -5,7 +5,7 @@ This shop is built to be tested. Every screen below lists **what you can test, o
 
 - **Looking for a skill?** Use [section 1](#1-where-do-i-practise-what).
 - **Need a locator quickly?** Use the [test-id cheat sheet](#2-test-id-cheat-sheet).
-- **Following the 10-week syllabus?** Use [section 6](#6-syllabus-map-week-by-week). For a week-by-week walkthrough of one screen (the product listing), see [CLASS-GUIDE.md](CLASS-GUIDE.md).
+- **Following the 10-week syllabus?** Use [section 6](#6-syllabus-map-week-by-week). For a week-by-week walkthrough of one screen (the product listing), plus the profile page for tables, XPath and frames, see [CLASS-GUIDE.md](CLASS-GUIDE.md).
 
 ---
 
@@ -44,23 +44,26 @@ This shop is built to be tested. Every screen below lists **what you can test, o
 
 | Skill | Best place | Section |
 |---|---|---|
-| Text boxes, fill, clear, validation messages | Login, Address form, Product form | [3.2](#32-login-and-sign-up), [3.9](#39-saved-addresses-needs-login) |
+| Text boxes, fill, clear, validation messages | Login, Address form, Product form, Profile forms | [3.2](#32-login-and-sign-up), [3.9](#39-saved-addresses-needs-login), [3.17](#317-profile-page-needs-login) |
 | Locators: role, label, text, placeholder, test id | Everywhere | [2](#2-test-id-cheat-sheet) |
-| Dropdown / `<select>` | Admin Orders status filter, product category, admin products filter row, listing "Sort by" | [3.15](#315-admin-orders), [3.12](#312-admin-products), [3.4](#34-search-and-category-results) |
+| Dropdown / `<select>` | Admin Orders status filter, product category, admin products filter row, listing "Sort by", order history status filter | [3.15](#315-admin-orders), [3.12](#312-admin-products), [3.4](#34-search-and-category-results), [3.17](#317-profile-page-needs-login) |
 | Radio buttons | Checkout: address, time slot, payment; listing Discount range | [3.6](#36-checkout-needs-login), [3.4](#34-search-and-category-results) |
 | Checkboxes | Cart item selection, "Select all", Admin "Show in top menu", listing Brand / Color filters | [3.5](#35-cart), [3.13](#313-admin-categories), [3.4](#34-search-and-category-results) |
 | Slider / `<input type="range">` | Listing price filter | [3.4](#34-search-and-category-results) |
 | Date picker | Checkout delivery date, Admin Orders From/To | [3.6](#36-checkout-needs-login), [3.15](#315-admin-orders) |
 | Drag and drop | Admin Banners: reorder rows, drop an image | [3.14](#314-admin-banners) |
-| Alerts / confirm dialogs | Cancel order, delete product/category/address | [4](#4-cross-cutting-behaviours) |
+| Alerts / confirm dialogs | Cancel order (My orders, order history table), delete product/category/address | [4](#4-cross-cutting-behaviours) |
 | Toast notifications | Every action | [4](#4-cross-cutting-behaviours) |
 | New tab / new window | Order → Invoice, Contact → Open in Google Maps | [3.7](#37-my-orders-needs-login), [3.10](#310-contact-page) |
 | File upload | Product image, banner image, Excel import | [3.12](#312-admin-products), [3.14](#314-admin-banners) |
 | File download + reading Excel | Export products/orders, template | [3.12](#312-admin-products), [3.15](#315-admin-orders) |
-| Web tables | Admin products, orders, invoice items | [3.12](#312-admin-products), [3.15](#315-admin-orders) |
+| Web tables | **Order history on the profile page** (caption, header, body, footer, sorting, row attributes); the step and event tables inside the tracking frames; admin products, orders, invoice items | [3.17](#317-profile-page-needs-login), [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login), [3.12](#312-admin-products), [3.15](#315-admin-orders) |
+| XPath (rows, columns, axes, attributes) | Order history table; the tables inside the tracking frames | [3.17](#317-profile-page-needs-login), [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login) |
 | Pagination | Shop results (20 per page), admin lists (15 per page) | [3.4](#34-search-and-category-results) |
 | Carousel / timers / hover / focus | Homepage banner slider | [3.3](#33-home-page) |
-| iframe | Contact page map | [3.10](#310-contact-page) |
+| iframe | **Order tracker** on `/profile` and `/track` (same origin: you can fill, click and assert inside it); Contact page map (another site: assert only `src` and `title`) | [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login), [3.10](#310-contact-page) |
+| Nested iframe (a frame inside a frame) | Delivery partner panel inside the order tracker | [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login) |
+| Clipboard | "Copy tracking ID" button in the delivery partner panel | [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login) |
 | Print layout / PDF | Invoice | [3.8](#38-invoice-needs-login) |
 | Responsive / mobile emulation | Every page | [4](#4-cross-cutting-behaviours) |
 | Accessibility (axe-core) | Every page (landmarks, labels, roles) | [4](#4-cross-cutting-behaviours) |
@@ -85,11 +88,25 @@ Playwright: `page.getByTestId('delivery-date')`.
 | Checkout | `delivery-date`, `delivery-slot-none`, `delivery-slot-morning`, `delivery-slot-afternoon`, `delivery-slot-evening`, `delivery-summary`, `payment-cod`, `place-order` |
 | My orders | `order-card`, `invoice-link`, `cancel-order` |
 | Invoice | `invoice`, `invoice-total`, `print-invoice` |
+| Profile page | `profile-page`, `profile-form`, `password-form`, `history-status`, `order-history`, `track-frame` (the `<iframe>`) |
+| Track page | `track-page`, `track-frame` |
+| Inside the tracking frame | `track-widget`, `track-steps`, `partner-frame` (the nested `<iframe>`) |
+| Inside the nested frame | `partner-widget`, `partner-events` |
 | Contact | `contact-page`, `contact-address`, `contact-phone`, `contact-email`, `contact-hours`, `contact-map`, `contact-maps-link`, `contact-empty` |
 | Admin → Products | `export-products`, `download-template`, `import-products`, `import-products-input`, `import-result`; product form: `discount-preview`, `colour-chip`; table filter row: `product-filters`, `filter-category`, `filter-brand`, `filter-stock`, `filter-status`, `sort-products`, `clear-filters`, `product-count` |
 | Admin → Banners | `banner-row`, `banner-handle`, `banner-up`, `banner-down`, `banner-dropzone`, `banner-file-input` |
 | Admin → Orders | `orders-from`, `orders-to`, `orders-clear-dates`, `export-orders`, `order-delivery` |
 | Admin → Store settings | `settings-phone`, `settings-email`, `settings-address`, `settings-hours`, `settings-map-url` |
+
+The profile and tracking pages also have plain **ids** (no test id needed), made for CSS and XPath practice:
+
+| Where | Ids |
+|---|---|
+| Profile page | `profile-form`, `profile-name`, `profile-email`, `password-form`, `current-password`, `new-password`, `confirm-password`, `order-history-section`, `order-history-title`, `history-status`, `order-history`, `track-section`, `track-frame` |
+| Track page | `track-section`, `track-frame`, `tracking-off` |
+| Inside the tracking frame (`/embed/track`) | `track-form`, `track-order`, `track-submit`, `track-error`, `track-login`, `track-result`, `track-result-title`, `track-summary`, `track-items`, `track-total`, `track-delivery`, `track-cancelled`, `track-steps`, `partner-frame` |
+| Inside the nested frame (`/embed/partner`) | `partner-name`, `partner-tracking-id`, `partner-phone`, `copy-tracking`, `copy-status`, `partner-events`, `partner-error`, `partner-login` |
+| Admin → Store settings | `show-order-tracking` |
 
 > **`filter-brand` exists twice, on different pages:** on the shop listing it is a `<fieldset>` of checkboxes, on
 > Admin → Products it is a `<select>`. A test only ever sees one of them, but a shared page object must not mix them up.
@@ -107,10 +124,11 @@ Each table reads: **Element** → **how to find it** → **what to test**.
 | Logo / store name | `page.locator('.brand')` | Click goes to `/`; shows the store name and logo from Store settings |
 | Category menu | `page.getByRole('navigation', { name: 'Categories' })` | Only categories ticked in Admin → Categories appear (max 5), plus "All". Click filters the home page. The active one is highlighted |
 | Search box | `page.getByPlaceholder('Search for products')` | On the home page: results update as you type (about 350 ms delay) and the URL gets `?q=`. On other pages: press Enter to search |
-| Account menu | `page.getByRole('button', { name: /Account\|Profile/ })` | Hover (mouse) or click opens it. Logged out: "Log in / Sign up". Logged in: "My orders", "Saved addresses", "Admin panel" (admins only), "Log out" (`getByRole('menuitem', { name: 'Log out' })`) |
+| Account menu | `page.getByRole('button', { name: /Account\|Profile/ })` | Hover (mouse) or click opens it. Logged out: "Log in / Sign up". Logged in: "My profile" (opens `/profile`, [3.17](#317-profile-page-needs-login)), "My orders", "Saved addresses", "Admin panel" (admins only), "Log out" (`getByRole('menuitem', { name: 'Log out' })`) |
 | Orders / Admin icons | `getByRole('link', { name: 'Orders' })` | Visible only when logged in (Admin only for admins) |
 | Cart | `getByRole('link', { name: /^Cart, \d+ items$/ })` | The count badge follows add/remove; works for guests too |
 | Footer "Contact" link | `page.locator('.footer').getByRole('link', { name: 'Contact' })` | Opens `/contact` |
+| Footer "Track order" link | `page.locator('.footer').getByRole('link', { name: 'Track order' })` | Opens `/track` ([3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login)); not shown when order tracking is switched off in Store settings |
 
 ### 3.2 Login and sign up
 
@@ -123,7 +141,7 @@ URL: `/login`
 | Email | `getByLabel('Email')` | Required, browser email validation |
 | Password | `getByLabel('Password')` | Required; sign-up needs at least 6 characters |
 | Submit | `getByRole('button', { name: 'Log in' })` / `'Create account'` | Wrong password shows `Incorrect email or password` (`getByRole('alert')`). Duplicate email shows `An account with this email already exists`. Success shows a toast `Welcome back, <first name>` and redirects: admins → `/admin`, customers → `/` (or back to where they came from) |
-| Protected pages | open `/checkout`, `/orders`, `/addresses` logged out | Redirects to `/login`; after login you are sent back |
+| Protected pages | open `/checkout`, `/orders`, `/addresses`, `/profile`, `/track` logged out | Redirects to `/login`; after login you are sent back |
 | Already logged in | open `/login` | Redirects away |
 
 ```ts
@@ -463,8 +481,176 @@ URLs: `/admin/settings` and `/admin`
 | Currency symbol, Delivery fee | `getByLabel('Currency symbol')`, `getByLabel('Delivery fee (0 = free)')` | Prices and cart/checkout totals change |
 | Banner slide time | `getByLabel(/Banner slide time/)` | Between 2 and 30 seconds |
 | Contact & location | `getByTestId('settings-phone')` / `-email` / `-address` / `-hours` / `-map-url` | Phone allows digits and `+ ( ) - .` only; email must be valid; the map address must start with **https://**; empty clears the field |
+| Show order tracking widget (checkbox) | `page.locator('#show-order-tracking')` or `getByLabel('Show order tracking widget')` | Ticked by default. Unticked and saved: the footer "Track order" link, the Track buttons and the tracking frame on `/profile` disappear, and `/track` shows `Order tracking is switched off`. This changes the shop for everyone on the shared database: tick it again after the test |
 | Save | `getByRole('button', { name: 'Save settings' })` | Toast `Store settings saved`; errors appear as an error toast |
 | Dashboard (`/admin`) | tiles `New orders`, `Total orders`, `Products`, `Customers`, `Cash collected (delivered)`; list `Low stock (5 or fewer)` | Numbers match the API (`GET /api/admin/stats`) |
+
+### 3.17 Profile page (needs login)
+
+URL: `/profile` (account menu → **My profile**). Root element: `getByTestId('profile-page')`, heading `My profile`.
+
+The page has four parts: the details form, the password form, the **Order history** table and the order tracking
+frame (the frame is covered in [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login)). The table is empty
+until the account has placed an order, so place one first ([3.6](#36-checkout-needs-login)).
+
+> **Use your own test account here.** The forms change a real account in the shared database. Never change the
+> email or password of the admin account, or of an account that is not yours.
+
+**Details form** (`getByTestId('profile-form')`, also `#profile-form` or `getByRole('form', { name: 'Profile details' })`)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Name | `page.locator('#profile-name')` or `form.getByLabel('Name')` | Pre-filled with the current name; up to 80 characters. Empty → `Name is required` |
+| Email | `page.locator('#profile-email')` or `form.getByLabel('Email')` | Pre-filled. The browser does not check this form (`novalidate`), so a wrong address reaches the server: `Enter a valid email`. Another account's address → `An account with this email already exists`. Saved in lower case |
+| Save details | `getByRole('button', { name: 'Save details' })` | Toast `Profile updated`. The greeting in the account menu (`Hello, <first name>` and the email) changes without a reload |
+| Error message | `getByRole('alert')` under the form (a `<p class="error">`) | Shows the server message; gone after a successful save |
+
+**Password form** (`getByTestId('password-form')`, also `#password-form` or `getByRole('form', { name: 'Change password' })`)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Current password | `page.locator('#current-password')` or `getByLabel('Current password')` | Wrong value → `Current password is incorrect` (you stay logged in) |
+| New password | `page.locator('#new-password')` or `getByLabel('New password', { exact: true })` | `exact: true` is needed: "Confirm new password" contains the same words. Shorter than 6 → `New password must be at least 6 characters`. Same as the current one → `New password must be different from the current one` |
+| Confirm new password | `page.locator('#confirm-password')` or `getByLabel('Confirm new password')` | Different from the new password → `Passwords do not match` (checked in the browser; no request is sent) |
+| Change password | `getByRole('button', { name: 'Change password' })` | Toast `Password changed`; the three boxes are emptied; the old password no longer logs in, the new one does. Password changes count towards the login rate limit (section 0) |
+
+**Order history table** (`getByTestId('order-history')`, also `#order-history`; section `#order-history-section`, heading `Order history`)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Caption | `table.locator('caption')` | `Your orders, newest first` |
+| Header cells | `table.locator('thead th')`; one column: `th[data-col="total"]` (`order`, `date`, `items`, `total`, `status`, `actions`) | Six columns: Order no., Date, Items, Total, Status, Actions. On screen the header is in capitals, but that is only CSS: the real text is `Order no.`. Playwright's `innerText()` gives capitals, XPath `text()` and `textContent()` give the real text |
+| Sort buttons | `table.getByRole('button', { name: 'Total' })` (every column except Actions) | A click sorts by that column, ascending first; a second click flips it. The sorted `<th>` has `aria-sort="ascending"` or `"descending"`, the others have none. At the start: Date, descending. Status sorts in workflow order (Placed ... Delivered, Cancelled) |
+| Body rows | `table.locator('tbody tr[data-order]')` | One row per order. Each row has `data-order="ORD-..."` and `data-status="packed"` (`placed`, `confirmed`, `packed`, `out_for_delivery`, `delivered`, `cancelled`) |
+| One row | `table.locator('tr[data-order="ORD-..."]')` or `table.getByRole('row', { name: /ORD-.../ })` | Read the order number from the page or the API first; it is random |
+| Cells of a row | `row.locator('th')` (order number, a row header), `td.col-date`, `td.col-items`, `td.col-total`, `td.col-status`, `td.col-actions` | Date is a `<time datetime="...">` shown in the browser's language (for example `Dec 25, 2026`): assert the `datetime` attribute, not the text. Items is the total quantity; its `title` lists the item names. Status is a badge with the same words as My orders |
+| Status filter (dropdown) | `getByTestId('history-status')` or `getByLabel('Status')` → `selectOption('cancelled')` | Options `All statuses`, Placed, Confirmed, Packed, Out for delivery, Delivered, Cancelled (values `''`, `placed`, ... `cancelled`). Only matching rows stay; with none: `No orders with this status.` |
+| Footer | `table.locator('tfoot th')` and `table.locator('tfoot td.col-total')` | `Total (5 orders)` / `Total (1 order)` counts the rows shown; the amount is the sum of their totals, **without** cancelled orders (those are counted but not added) |
+| Track | `row.locator('[data-action="track"]')` or `row.getByRole('button', { name: 'Track' })` | Loads that order in the tracking frame below and scrolls to it. Not there when order tracking is switched off |
+| Invoice | `row.locator('[data-action="invoice"]')` | A link with `target="_blank"`: opens `/orders/<id>/invoice` in a **new tab** ([3.8](#38-invoice-needs-login)) |
+| Cancel | `row.locator('[data-action="cancel"]')` | Only on rows that can still be cancelled (Placed, Confirmed, Packed). Confirm dialog `Cancel order ORD-...? This cannot be undone.` Accept → toast `Order ORD-... cancelled`; the row changes to Cancelled in place and its Cancel button goes. Dismiss → nothing changes |
+| Empty state | `table.locator('tr.empty')` | `You haven't ordered anything yet.` for a new customer; no `<tfoot>` then |
+
+```ts
+await page.goto('/profile');
+const table = page.getByTestId('order-history');
+const rows = table.locator('tbody tr[data-order]');
+await expect(rows.first()).toBeVisible();
+
+// read a real order number, then find things from it
+const orderNumber = (await rows.first().locator('th').innerText()).trim();
+const row = table.locator(`tr[data-order="${orderNumber}"]`);
+await expect(row.locator('td.col-date time')).toHaveAttribute('datetime', /^\d{4}-\d{2}-\d{2}T/);
+await expect(row.locator('td.col-items')).toHaveText(/^\d+$/);
+await expect(table.locator('tfoot th')).toHaveText(/^Total \(\d+ orders?\)$/);
+
+// the same cell with XPath: from the order number sideways to the status
+await expect(page.locator(`xpath=//th[normalize-space()="${orderNumber}"]/following-sibling::td[@class="col-status"]`))
+  .toHaveText(await row.locator('td.col-status').innerText());
+
+// sorting
+await expect(table.locator('th[data-col="date"]')).toHaveAttribute('aria-sort', 'descending');
+await table.getByRole('button', { name: 'Total' }).click();
+await expect(table.locator('th[data-col="total"]')).toHaveAttribute('aria-sort', 'ascending');
+await expect(table.locator('th[aria-sort]')).toHaveCount(1);
+
+// status filter: no row with another status is left
+await page.getByTestId('history-status').selectOption('cancelled');
+await expect(table.locator('tbody tr[data-order]:not([data-status="cancelled"])')).toHaveCount(0);
+
+// password form: the check that needs no request
+const form = page.getByTestId('password-form');
+await form.getByLabel('Current password').fill('anything');
+await form.getByLabel('New password', { exact: true }).fill('abc12345');
+await form.getByLabel('Confirm new password').fill('abc123456');
+await form.getByRole('button', { name: 'Change password' }).click();
+await expect(page.getByRole('alert')).toHaveText('Passwords do not match');
+```
+
+> A longer set of XPath expressions for this table (rows, header, siblings, ancestors, first and last row) is in
+> [CLASS-GUIDE.md](CLASS-GUIDE.md#extra-profile).
+
+### 3.18 Order tracking: iframe and nested iframe (needs login)
+
+URLs: `/track` (footer link **Track order**; `/track?order=ORD-...` opens that order) and the bottom of `/profile`.
+Both show the same `<iframe>`. The pages inside the frames have their own addresses and can also be opened directly
+in a tab: `/embed/track` and `/embed/partner?order=ORD-...`.
+
+```text
+page  /profile or /track
+└─ iframe #track-frame      →  /embed/track      order number box, Track button, steps table
+   └─ iframe #partner-frame →  /embed/partner    delivery partner: tracking ID, Copy button, events table
+```
+
+Everything is on the same site as the shop, so, unlike the Contact map, you can type, click and assert **inside**
+the frames. A locator on `page` does not look inside a frame: go in with `page.frameLocator(...)` first, and from
+there into the nested frame with a second `frameLocator(...)`. You can only track your own orders (an admin can
+track any order).
+
+**On the page** (outside the frames)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Track page | `getByTestId('track-page')`, heading `Track your order` | Needs login (logged out → `/login`). With tracking switched off: `page.locator('#tracking-off')` shows `Order tracking is switched off` and there is no frame |
+| The frame element | `page.locator('#track-frame')` (also `getByTestId('track-frame')`, `iframe[name="track-frame"]`, `iframe[title="Track your order"]`) | `src` is `/embed/track`, or `/embed/track?order=ORD-...` after a Track button in the order history table or on `/track?order=...`. It grows to fit its content, so it has no scrollbar of its own |
+| Going inside | `const frame = page.frameLocator('#track-frame')` | `page.locator('#track-order')` finds nothing; `frame.locator('#track-order')` finds the box |
+
+**Inside the tracking frame** (`/embed/track`, root `frame.getByTestId('track-widget')`)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Order number | `frame.getByLabel('Order number')` or `frame.locator('#track-order')` | Placeholder `e.g. ORD-…`. Capitals or small letters both work; spaces around the number are ignored |
+| Track | `frame.getByRole('button', { name: 'Track' })` or `frame.locator('#track-submit')` | Shows the result below. Disabled while loading |
+| Not found | `frame.locator('#track-error')` (`role="alert"`) | `No order with that number in your account`: for a number that does not exist **and** for another customer's order |
+| Result | `frame.locator('#track-result')` | Has `data-order="ORD-..."` and `data-status="packed"`. Heading `#track-result-title`: `Order ORD-...` |
+| Summary line | `frame.locator('#track-summary')`; parts `#track-items`, `#track-total`, `#track-delivery` | Status badge, `3 items` / `1 item`, the total, and `Delivery: <day> - <slot>` only when the customer chose one at checkout |
+| Steps table | `frame.getByTestId('track-steps')` or `frame.locator('#track-steps')` | Caption `Delivery progress`; columns Step, Stage, Date, State; **always 5 body rows**: Placed, Confirmed, Packed, Out for delivery, Delivered |
+| One step | `frame.locator('tr[data-step="packed"]')` (`placed`, `confirmed`, `packed`, `out_for_delivery`, `delivered`) | Cells: number, stage (a `<th>`), date (`<time>`, or `-` when not reached yet), state |
+| State | last cell of the row | Exactly `Done`, `Current` or `Pending`. Steps before the current one are `Done`; later ones `Pending`. The row classes are `done`, `done current`, `pending` |
+| Current step | `frame.locator('tr[aria-current="step"]')` | One row for a running order (its state is `Current`); none for a cancelled order |
+| Cancelled order | `frame.locator('#track-cancelled')` (`role="status"`) | `This order was cancelled on <date>`; the steps reached before stay `Done`, the rest `Pending` |
+| Logged out | open `/embed/track` in a tab without logging in: `page.locator('#track-login')` | `Please log in to track an order.` and no form (the frame does not redirect) |
+| The nested frame element | `frame.locator('#partner-frame')` (also `getByTestId('partner-frame')`, `iframe[name="partner-frame"]`, `iframe[title="Delivery partner"]`) | Appears with a result; `src` is `/embed/partner?order=ORD-...` |
+
+**Inside the nested frame** (`/embed/partner`, `const partner = frame.frameLocator('#partner-frame')`, root `partner.getByTestId('partner-widget')`)
+
+| Element | Locator | What to test |
+|---|---|---|
+| Partner name | `partner.locator('#partner-name')` | `Shop Express` |
+| Tracking ID | `partner.locator('#partner-tracking-id')` | Matches `/^SE-[0-9A-Z]{8}$/`; always the same for the same order, different between orders |
+| Phone | `partner.locator('#partner-phone')` | Only when the store has a phone in Store settings; `href` starts with `tel:` |
+| Copy tracking ID | `partner.getByRole('button', { name: 'Copy tracking ID' })` or `partner.locator('#copy-tracking')` | `partner.locator('#copy-status')` shows `Copied` for about 2 seconds, then is empty again. The tracking ID is now on the clipboard |
+| Events table | `partner.getByTestId('partner-events')` or `partner.locator('#partner-events')` | Caption `Shipment events`; columns #, Event, Date and time; oldest first. Row 1 is always `Order received`; then `Order confirmed by store`, `Packed at warehouse`, `Out for delivery`, `Delivered`, or `Shipment cancelled`, one per status the order has been through |
+| Errors | `partner.locator('#partner-error')`, `partner.locator('#partner-login')` | Opened directly: `/embed/partner` without `?order=` shows `No order number given`; logged out shows `Please log in to track an order.` |
+
+```ts
+// orderNumber: one of YOUR orders, read from the order history table or from GET /api/orders/mine
+await page.goto('/track');
+await expect(page.locator('#track-order')).toHaveCount(0);          // the page cannot see inside the frame
+
+const frame = page.frameLocator('#track-frame');
+await frame.getByLabel('Order number').fill(orderNumber);
+await frame.getByRole('button', { name: 'Track' }).click();
+await expect(frame.locator('#track-result')).toHaveAttribute('data-order', orderNumber);
+await expect(frame.locator('#track-steps tbody tr')).toHaveCount(5);
+await expect(frame.locator('tr[data-step="delivered"] td').last()).toHaveText(/^(Done|Current|Pending)$/);
+
+// the frame inside the frame
+const partner = frame.frameLocator('#partner-frame');
+await expect(partner.locator('#partner-tracking-id')).toHaveText(/^SE-[0-9A-Z]{8}$/);
+await expect(partner.locator('#partner-events tbody tr').first().locator('td').nth(1)).toHaveText('Order received');
+await partner.getByRole('button', { name: 'Copy tracking ID' }).click();
+await expect(partner.locator('#copy-status')).toHaveText('Copied');
+
+// a number that is not yours
+await frame.getByLabel('Order number').fill('ORD-DOESNOTEXIST');
+await frame.getByRole('button', { name: 'Track' }).click();
+await expect(frame.locator('#track-error')).toHaveText('No order with that number in your account');
+```
+
+> Dates inside the frames follow the browser's language, like everywhere on these pages: do not hard-code a date
+> format. To read the clipboard itself in a test the browser must allow it (in Chromium:
+> `context.grantPermissions(['clipboard-read', 'clipboard-write'])`); asserting `#copy-status` works in every browser.
 
 ---
 
@@ -473,8 +659,9 @@ URLs: `/admin/settings` and `/admin`
 | Topic | How it behaves | Playwright hint |
 |---|---|---|
 | **Toasts** | Top-right stack, max 4, identical messages are merged. Success/info = `role="status"`, errors = `role="alert"` | `page.getByRole('status')` / `page.getByRole('alert')` |
-| **Confirm dialogs** (browser `window.confirm`) | Cancel order, delete product, delete category, delete address, delete banner | `page.once('dialog', d => d.accept())` or `d.dismiss()`; read `d.message()` |
-| **New tabs** | Invoice link, banner links to other sites, "Open in Google Maps" | `context.waitForEvent('page')` |
+| **Frames** | Order tracker `#track-frame` on `/profile` and `/track`, with `#partner-frame` nested inside it (same origin); Contact map (another site) | `page.frameLocator('#track-frame').frameLocator('#partner-frame')`, see [3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login) |
+| **Confirm dialogs** (browser `window.confirm`) | Cancel order (My orders and the order history table), delete product, delete category, delete address, delete banner | `page.once('dialog', d => d.accept())` or `d.dismiss()`; read `d.message()` |
+| **New tabs** | Invoice link (My orders and the order history table), banner links to other sites, "Open in Google Maps" | `context.waitForEvent('page')` |
 | **Downloads** | Product export, template, orders export | `page.waitForEvent('download')`; read Excel with `exceljs` |
 | **Uploads** | Product/banner images, Excel import | `locator.setInputFiles(...)`, `page.waitForEvent('filechooser')` |
 | **Modal dialogs** | Add/Edit product, Import result: `role="dialog"` with an accessible name; close with the **✕** (`getByRole('button', { name: 'Close' })`) or by clicking outside | `getByRole('dialog', { name: 'Add product' })` |
@@ -497,8 +684,10 @@ Errors always look like `{ "message": "..." }`.
 | Auth | `POST /auth/register` `{name,email,password}` | public | 201 + token; 400 invalid; 409 duplicate email; **rate limited** |
 | | `POST /auth/login` `{email,password}` | public | 200 + token; 401 wrong credentials |
 | | `GET /auth/me` | login | 401 without token |
-| Settings | `GET /settings` | public | Store name, colours, contact, delivery slots |
-| | `PUT /settings` | admin | 400 on bad values; 403 for customers |
+| | `PUT /auth/me` `{name?,email?}` (at least one) | login | 200 `{user, token}` with a fresh token. 400 `Name is required` / `Enter a valid email`; 409 `An account with this email already exists` (your own current email is fine). Email is saved in lower case; `role` or `password` in the body are ignored |
+| | `PUT /auth/password` `{currentPassword,newPassword}` | login | 200 `{ "ok": true }`. **400** (not 401) `Current password is incorrect`; 400 `New password must be at least 6 characters` / `New password must be different from the current one`. The old password stops working; tokens you already have stay valid. **Rate limited** together with login |
+| Settings | `GET /settings` | public | Store name, colours, contact, delivery slots, `showOrderTracking` |
+| | `PUT /settings` | admin | 400 on bad values; 403 for customers. `showOrderTracking` takes `true` / `false` (also as the strings `"true"` / `"false"`) |
 | Categories | `GET /categories`, `POST`, `PUT /:id`, `DELETE /:id` | read public, write admin | 409 when the 5-item menu is full or the category still has products |
 | Products | `GET /products?search=&category=&page=&limit=` | public | `{items,total,page,pages}`; `limit` max 60; `search` looks in name, description and brand; `?all=1` includes hidden ones for admins |
 | | `GET /products?brand=&color=&minPrice=&maxPrice=&discount=&attr.<Name>=&sort=` | public | List filters: `brand`, `color` and `attr.<Name>` can repeat (any of the values); `discount=30` means 30 % or more. `sort`: `recommended` (default), `new`, `price_asc`, `price_desc`, `discount`, `rating`, also `stock_asc`, `stock_desc`, `name`. 400 for a bad category, price or discount (0 to 100) |
@@ -513,6 +702,7 @@ Errors always look like `{ "message": "..." }`.
 | Addresses | `GET /addresses`, `POST`, `PUT /:id`, `DELETE /:id` | login | Required fields validated |
 | Orders | `POST /orders` `{items,addressId,deliveryDate?,deliverySlot?}` | login | Server recalculates prices and stock. 409 `Only N of "X" left`; 400 for a bad date or slot |
 | | `GET /orders/mine`, `GET /orders/:id`, `POST /orders/:id/cancel` | login | Cancel only until Packed (409 afterwards) |
+| | `GET /orders/track/:orderNumber` | login | Your own orders only (an admin: any order); any letter case. 200 `{orderNumber, status, statusLabel, placedAt, itemCount, total, deliveryDate, deliverySlot, cancelled, steps, partner}`: `steps` always has the 5 stages, each `{status, label, done, current, at}`; `partner` is `{name, trackingId, phone, events:[{event, at}]}`; a cancelled order also has `cancelledAt`. No customer name, address or phone in the answer. **404** `No order with that number in your account` for an unknown number and for someone else's order; 401 without a token |
 | | `GET /orders/admin/all?status=&search=&from=&to=&page=` | admin | |
 | | `GET /orders/admin/export?...` | admin | Excel |
 | | `PATCH /orders/:id/status` `{status}` | admin | Forward only (409 otherwise) |
@@ -561,11 +751,11 @@ await page.route('**/uploads/**', (route) => route.abort());                    
 |---|---|---|
 | 1 | Agile, Jira, JavaScript; writing test cases | Take any section of this guide as a "user story" and write test cases (e.g. *Checkout delivery date*) |
 | 2 | TypeScript, async, first test | Home page: title, heading, add one product to the cart ([3.3](#33-home-page)) |
-| 3 | Locators and actions | Header ([3.1](#31-header-and-footer-every-page)), Login ([3.2](#32-login-and-sign-up)), Address form ([3.9](#39-saved-addresses-needs-login)). Drag and drop: Banners ([3.14](#314-admin-banners)). Dropdowns: Admin orders. Radios: Checkout. Checkboxes: Cart |
-| 4 | Assertions and tricky elements | Web tables: admin Products/Orders. Date pickers: Checkout, Admin orders. Alerts: cancel/delete. Frames: Contact map. Tabs: Invoice link. File upload/download: products, banners, exports. Read/write Excel: product import/export |
+| 3 | Locators and actions | Header ([3.1](#31-header-and-footer-every-page)), Login ([3.2](#32-login-and-sign-up)), Address form ([3.9](#39-saved-addresses-needs-login)). Drag and drop: Banners ([3.14](#314-admin-banners)). Dropdowns: Admin orders. Radios: Checkout. Checkboxes: Cart. XPath: the order history table on the profile page ([3.17](#317-profile-page-needs-login)) |
+| 4 | Assertions and tricky elements | Web tables: order history on the profile page ([3.17](#317-profile-page-needs-login)), admin Products/Orders. Date pickers: Checkout, Admin orders. Alerts: cancel/delete. Frames and nested frames: the order tracker ([3.18](#318-order-tracking-iframe-and-nested-iframe-needs-login)); Contact map for a frame from another site. Tabs: Invoice link. File upload/download: products, banners, exports. Read/write Excel: product import/export |
 | 5 | End-to-end flows and debugging | Search → add to cart → checkout → place order → see it in My orders and in Admin → Orders. Use UI Mode, Inspector, Codegen and Trace Viewer on this flow |
 | 6 | Framework design | Page objects for Login, Shop, Cart, Checkout, Orders, Admin pages; fixtures for a logged-in customer and admin; tags like `@smoke` and `@admin` |
-| 7 | API testing and mocking | [Section 5](#5-api-testing): register, login, products CRUD, cart, order, cancel, 403/409 cases; storage state; mocking `/api/products/home`; screenshot comparison; mobile emulation |
+| 7 | API testing and mocking | [Section 5](#5-api-testing): register, login, profile and password update, products CRUD, cart, order, order tracking, cancel, 403/404/409 cases; storage state; mocking `/api/products/home`; screenshot comparison; mobile emulation |
 | 8 | Scaling, stability, reports | Run the whole suite in parallel with unique data per worker; add retries; HTML and Allure reports |
 | 9 | Git and CI/CD | Start the app in CI (`npm run build`, then `npm start` serves the site and API on :5000 against the MongoDB in `MONGO_URI`, taken from a CI secret) and run Playwright against it with GitHub Actions / Jenkins / Docker |
 | 10 | AI testing, accessibility, career | axe-core on every page; Playwright MCP exploring the shop; interview questions around the flows above |
@@ -575,9 +765,8 @@ await page.route('**/uploads/**', (route) => route.abort());                    
 ## 7. Not available (yet)
 
 Things this shop does **not** contain, in case a lesson needs them: Shadow DOM, canvas, video, WebSockets,
-CAPTCHA/OAuth/2-factor login, drag-to-reorder lists other than banners, an in-page iframe that is same-origin
-(the Contact map is cross-origin), date-range pickers built from custom widgets (the dates are native pickers),
-and online payment (cash on delivery only).
+CAPTCHA/OAuth/2-factor login, drag-to-reorder lists other than banners, date-range pickers built from custom
+widgets (the dates are native pickers), and online payment (cash on delivery only).
 
 ---
 

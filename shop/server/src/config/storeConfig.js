@@ -18,6 +18,8 @@ export const defaultStoreConfig = {
   storeAddress: '',
   openingHours: '',
   mapEmbedUrl: '',
+  // The "Track your order" widget (profile page, /track page and footer link). Editable in Admin -> Settings.
+  showOrderTracking: true,
   // Checkout: the customer can pick a delivery day (from tomorrow up to maxDeliveryDays ahead) and a time slot.
   // Read-only for the admin screens; change them here.
   maxDeliveryDays: 30,
@@ -40,6 +42,19 @@ export const ORDER_STATUSES = [
   'delivered',
   'cancelled',
 ];
+
+// What the customer reads for each status.
+export const ORDER_STATUS_LABELS = {
+  placed: 'Placed',
+  confirmed: 'Confirmed',
+  packed: 'Packed',
+  out_for_delivery: 'Out for delivery',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+};
+
+// The normal path of an order, in order (everything except "cancelled"). Shown as the steps of the order tracker.
+export const TRACKING_STEPS = ORDER_STATUSES.filter((s) => s !== 'cancelled');
 
 // A customer (or admin) can cancel until the order is out for delivery.
 export const CANCELLABLE_STATUSES = ['placed', 'confirmed', 'packed'];

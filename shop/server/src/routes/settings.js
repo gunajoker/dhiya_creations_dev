@@ -47,6 +47,11 @@ router.put(
       if (!Number.isFinite(secs) || secs < 2 || secs > 30) throw new HttpError(400, 'Banner time must be between 2 and 30 seconds');
       next.bannerIntervalSeconds = secs;
     }
+    if (b.showOrderTracking !== undefined) {
+      const v = b.showOrderTracking;
+      if (v !== true && v !== false && v !== 'true' && v !== 'false') throw new HttpError(400, 'Order tracking must be switched on or off');
+      next.showOrderTracking = v === true || v === 'true';
+    }
     if (next.storeName === '') throw new HttpError(400, 'Store name cannot be empty');
 
     const current = (await Setting.findOne({ key: 'store' }))?.value || {};

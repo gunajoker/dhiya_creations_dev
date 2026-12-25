@@ -1,0 +1,22 @@
+/* Pages shown inside the tracking iframes (/embed/...), and the frames themselves. */
+body.embed-body { background: #fff; }
+.embed { padding: 0.9rem 1rem 1rem; overflow-x: auto; }
+.embed h2 { margin: 0.2rem 0 0.4rem; }
+.embed p { margin: 0.4rem 0; }
+.embed table { margin: 0.6rem 0; }
+.embed caption { text-align: left; font-weight: 600; padding: 0.3rem 0; }
+.embed th, .embed td { padding: 0.45rem 0.7rem; }
+.embed tbody th { font-size: inherit; text-transform: none; letter-spacing: 0; color: var(--text); }
+
+.embed-frame { display: block; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+
+#track-form { display: flex; align-items: flex-end; gap: 0.6rem; flex-wrap: wrap; }
+#track-form label { display: flex; flex-direction: column; gap: 0.25rem; flex: 1 1 220px; max-width: 360px; font-size: 0.9rem; font-weight: 500; }
+#track-steps tr.pending { color: var(--muted); }
+#track-steps tr.pending th { color: var(--muted); }
+#track-steps tr.current { background: color-mix(in srgb, var(--primary) 8%, white); font-weight: 600; }
+#track-steps tr.done td:last-child { color: #166534; }
+#track-steps tr.current td:last-child { color: var(--primary); }
+#track-cancelled { color: var(--danger); font-weight: 600; }
+
+.partner-actions { display: flex; align-items: center; gap: 0.7rem; flex-wrap: wrap; }

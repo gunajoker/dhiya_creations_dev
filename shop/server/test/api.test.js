@@ -910,3 +910,200 @@ test('admin products table: stock and status filters, admin-only', async () => {
   assert.deepEqual(names(await q('all=1&status=hidden')), ['SF low', 'SF out']);
   assert.deepEqual(names(await q('all=1&status=hidden', userToken)), ['SF low', 'SF out']);
 });
+
+// ---------- Profile, password and order tracking ----------
+
+const signUp = async (name, email, password = 'secret1') => {
+  const r = await api.post('/api/auth/register').send({ name, email, password });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  return r.body;
+};
+
+test('profile: name and email can be updated, the email stays unique, the role cannot be changed', async () => {
+  const me = await signUp('Priya', 'priya@test.local');
+  await signUp('Taken', 'taken@test.local');
+  const put = (body, token = me.token) => api.put('/api/auth/me').set(auth(token)).send(body);
+
+  assert.equal((await api.put('/api/auth/me').send({ name: 'x' })).status, 401);
+
+  let r = await put({ name: '  Priya K  ' });
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.deepEqual(r.body.user, { id: me.user.id, name: 'Priya K', email: 'priya@test.local', role: 'user' });
+
+  // email is stored lower-case, and the returned token works
+  r = await put({ email: '  Priya.K@Test.Local ' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.email, 'priya.k@test.local');
+  assert.equal(r.body.user.name, 'Priya K'); // untouched
+  const fresh = r.body.token;
+  assert.ok(fresh);
+  r = await api.get('/api/auth/me').set(auth(fresh));
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.email, 'priya.k@test.local');
+  assert.equal((await api.post('/api/auth/login').send({ email: 'priya.k@test.local', password: 'secret1' })).status, 200);
+  assert.equal((await api.post('/api/auth/login').send({ email: 'priya@test.local', password: 'secret1' })).status, 401);
+
+  // your own current email is fine (any letter case); somebody else's is not
+  assert.equal((await put({ name: 'Priya', email: 'PRIYA.K@test.local' })).status, 200);
+  r = await put({ email: 'TAKEN@test.local' });
+  assert.equal(r.status, 409);
+  assert.equal(r.body.message, 'An account with this email already exists');
+
+  r = await put({ email: 'not-an-email' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'Enter a valid email');
+  r = await put({ name: '   ' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'Name is required');
+  assert.equal((await put({ name: 'x'.repeat(81) })).status, 400);
+  assert.equal((await put({})).status, 400);
+  // nothing was changed by the refused requests
+  assert.deepEqual((await api.get('/api/auth/me').set(auth(fresh))).body.user, { id: me.user.id, name: 'Priya', email: 'priya.k@test.local', role: 'user' });
+
+  // role / password in the body are ignored
+  r = await put({ name: 'Priya R', role: 'admin', password: 'hacked1', passwordHash: 'x' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.user.role, 'user');
+  assert.equal((await api.get('/api/admin/stats').set(auth(r.body.token))).status, 403);
+  assert.equal((await api.post('/api/auth/login').send({ email: 'priya.k@test.local', password: 'secret1' })).status, 200);
+  assert.equal((await api.post('/api/auth/login').send({ email: 'priya.k@test.local', password: 'hacked1' })).status, 401);
+});
+
+test('password change: needs the current password, old one stops working', async () => {
+  const me = await signUp('Kiran', 'kiran@test.local', 'oldpass1');
+  const put = (body) => api.put('/api/auth/password').set(auth(me.token)).send(body);
+  const login = (password) => api.post('/api/auth/login').send({ email: 'kiran@test.local', password });
+
+  assert.equal((await api.put('/api/auth/password').send({ currentPassword: 'oldpass1', newPassword: 'newpass1' })).status, 401);
+
+  // wrong current password is a 400 (a 401 would log the client out)
+  let r = await put({ currentPassword: 'wrong', newPassword: 'newpass1' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'Current password is incorrect');
+  assert.equal((await put({ newPassword: 'newpass1' })).status, 400);
+
+  r = await put({ currentPassword: 'oldpass1', newPassword: '12345' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'New password must be at least 6 characters');
+  r = await put({ currentPassword: 'oldpass1', newPassword: 'oldpass1' });
+  assert.equal(r.status, 400);
+  assert.equal(r.body.message, 'New password must be different from the current one');
+  assert.equal((await login('oldpass1')).status, 200); // still unchanged
+
+  r = await put({ currentPassword: 'oldpass1', newPassword: 'newpass1' });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { ok: true });
+  assert.equal((await login('oldpass1')).status, 401);
+  assert.equal((await login('newpass1')).status, 200);
+  // the token from before the change is still valid
+  assert.equal((await api.get('/api/auth/me').set(auth(me.token))).status, 200);
+});
+
+test('order tracking: own orders only, steps, delivery partner, no personal details', async () => {
+  const buyer = await signUp('Meena', 'meena@test.local');
+  const stranger = await signUp('Ravi', 'ravi@test.local');
+  const cat = (await api.post('/api/categories').set(auth(adminToken)).send({ name: 'TrackCat' })).body;
+  const item = (await api.post('/api/products').set(auth(adminToken)).send({ name: 'Track Item', price: 40, stock: 20, category: cat._id })).body;
+  const buy = async (qty) => {
+    const r = await api.post('/api/orders').set(auth(buyer.token)).send({ items: [{ productId: item._id, qty }], address });
+    assert.equal(r.status, 201, JSON.stringify(r.body));
+    return r.body;
+  };
+  const track = (number, token) => { const r = api.get(`/api/orders/track/${encodeURIComponent(number)}`); return token ? r.set(auth(token)) : r; };
+  const setStatus = (id, status) => api.patch(`/api/orders/${id}/status`).set(auth(adminToken)).send({ status });
+
+  await api.put('/api/settings').set(auth(adminToken)).send({ contactPhone: '+91 98765 43210' });
+  const order = await buy(3);
+  assert.equal((await setStatus(order._id, 'confirmed')).status, 200);
+  assert.equal((await setStatus(order._id, 'packed')).status, 200);
+
+  // found whatever the letter case, with spaces around it
+  let r = await track(` ${order.orderNumber.toLowerCase()} `, buyer.token);
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  const t = r.body;
+  assert.equal(t.orderNumber, order.orderNumber);
+  assert.deepEqual([t.status, t.statusLabel, t.itemCount, t.total, t.cancelled], ['packed', 'Packed', 3, order.total, false]);
+  assert.equal(t.placedAt, order.createdAt);
+  assert.equal('cancelledAt' in t, false);
+  assert.deepEqual(t.steps.map((s) => s.status), ['placed', 'confirmed', 'packed', 'out_for_delivery', 'delivered']);
+  assert.deepEqual(t.steps.map((s) => s.label), ['Placed', 'Confirmed', 'Packed', 'Out for delivery', 'Delivered']);
+  assert.deepEqual(t.steps.map((s) => s.done), [true, true, true, false, false]);
+  assert.deepEqual(t.steps.map((s) => s.current), [false, false, true, false, false]);
+  assert.deepEqual(t.steps.map((s) => typeof s.at === 'string'), [true, true, true, false, false]);
+  assert.deepEqual(t.steps.slice(3).map((s) => s.at), [null, null]);
+  assert.equal(t.partner.name, 'Shop Express');
+  assert.match(t.partner.trackingId, /^SE-[0-9A-Z]{8}$/);
+  assert.equal(t.partner.phone, '+91 98765 43210');
+  assert.deepEqual(t.partner.events.map((e) => e.event), ['Order received', 'Order confirmed by store', 'Packed at warehouse']);
+  assert.ok(t.partner.events.every((e, i, all) => i === 0 || new Date(all[i - 1].at) <= new Date(e.at)));
+  // the tracking id does not change between calls
+  assert.equal((await track(order.orderNumber, buyer.token)).body.partner.trackingId, t.partner.trackingId);
+
+  // nothing about the customer leaks out
+  const text = JSON.stringify(t);
+  for (const secret of [address.fullName, address.phone, address.line1, address.city, address.postalCode, 'Meena', 'meena@test.local', buyer.user.id])
+    assert.equal(text.includes(secret), false, `response contains ${secret}`);
+  for (const key of ['address', 'user', 'items', '_id']) assert.equal(key in t, false);
+
+  // someone else's order looks exactly like one that does not exist
+  r = await track(order.orderNumber, stranger.token);
+  assert.equal(r.status, 404);
+  assert.equal(r.body.message, 'No order with that number in your account');
+  r = await track('ORD-NOPE', buyer.token);
+  assert.equal(r.status, 404);
+  assert.equal(r.body.message, 'No order with that number in your account');
+  assert.equal((await track('.*', buyer.token)).status, 404); // regex characters are escaped
+  assert.equal((await track(order.orderNumber.slice(0, -1), buyer.token)).status, 404); // whole number only
+  assert.equal((await track(order.orderNumber)).status, 401);
+
+  // an admin can look up any order
+  r = await track(order.orderNumber, adminToken);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.orderNumber, order.orderNumber);
+
+  // delivered: every step done, the last one current
+  await setStatus(order._id, 'out_for_delivery');
+  await setStatus(order._id, 'delivered');
+  r = await track(order.orderNumber, buyer.token);
+  assert.deepEqual(r.body.steps.map((s) => s.done), [true, true, true, true, true]);
+  assert.deepEqual(r.body.steps.map((s) => s.current), [false, false, false, false, true]);
+  assert.equal(r.body.partner.events.at(-1).event, 'Delivered');
+
+  // cancelled: the steps reached keep "done", none is current, and there is a cancelledAt
+  const second = await buy(1);
+  await setStatus(second._id, 'confirmed');
+  assert.equal((await api.post(`/api/orders/${second._id}/cancel`).set(auth(buyer.token))).status, 200);
+  r = await track(second.orderNumber, buyer.token);
+  assert.equal(r.status, 200);
+  assert.deepEqual([r.body.status, r.body.statusLabel, r.body.cancelled], ['cancelled', 'Cancelled', true]);
+  assert.equal(typeof r.body.cancelledAt, 'string');
+  assert.deepEqual(r.body.steps.map((s) => s.status), ['placed', 'confirmed', 'packed', 'out_for_delivery', 'delivered']);
+  assert.deepEqual(r.body.steps.map((s) => s.done), [true, true, false, false, false]);
+  assert.ok(r.body.steps.every((s) => s.current === false));
+  assert.deepEqual(r.body.partner.events.map((e) => e.event), ['Order received', 'Order confirmed by store', 'Shipment cancelled']);
+  assert.notEqual(r.body.partner.trackingId, t.partner.trackingId);
+
+  // "track" is not read as an order id, and the existing single-order route still works
+  assert.equal((await api.get(`/api/orders/${order._id}`).set(auth(buyer.token))).status, 200);
+});
+
+test('settings: order tracking is on by default and the admin can switch it', async () => {
+  const { defaultStoreConfig } = await import('../src/config/storeConfig.js');
+  assert.equal(defaultStoreConfig.showOrderTracking, true);
+  assert.equal((await api.get('/api/settings')).body.showOrderTracking, true);
+
+  const put = (v, token = adminToken) => api.put('/api/settings').set(auth(token)).send({ showOrderTracking: v });
+  assert.equal((await put(false, userToken)).status, 403);
+  let r = await put(false);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.showOrderTracking, false);
+  assert.equal((await api.get('/api/settings')).body.showOrderTracking, false);
+  assert.equal((await put('true')).body.showOrderTracking, true);
+  assert.equal((await put('false')).body.showOrderTracking, false);
+  assert.equal((await put('maybe')).status, 400);
+  assert.equal((await api.get('/api/settings')).body.showOrderTracking, false);
+  // other settings are kept when only this one is sent
+  const before = (await api.get('/api/settings')).body;
+  r = await put(true);
+  assert.deepEqual(r.body, { ...before, showOrderTracking: true });
+});

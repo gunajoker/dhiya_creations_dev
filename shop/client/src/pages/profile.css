@@ -1,0 +1,33 @@
+/* My profile: details + password cards, the order history table and the tracking frame. */
+.profile-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+.profile-grid .card { margin-bottom: 0; }
+.profile-grid { margin-bottom: 1rem; }
+.profile-grid .btn { align-self: flex-start; }
+@media (max-width: 800px) { .profile-grid { grid-template-columns: 1fr; } }
+
+/* The table is a direct child of its section (simple XPath), so the section itself scrolls sideways on narrow
+   screens; the heading and the filter stay put while it does. */
+#order-history-section { overflow-x: auto; }
+#order-history-section > h2, .history-filter { position: sticky; left: 0; }
+.history-filter { display: inline-flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem; font-size: 0.9rem; font-weight: 500; }
+.history-filter select { width: auto; min-width: 170px; }
+
+.history-table { min-width: 720px; }
+.history-table caption { text-align: left; padding: 0.2rem 0.8rem 0.5rem; color: var(--muted); font-size: 0.85rem; }
+.history-table thead th button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; white-space: nowrap; }
+.history-table thead th button:hover { color: var(--primary); }
+.history-table thead th button::after { content: ' \2195'; opacity: 0.4; }
+.history-table thead th[aria-sort=ascending] button::after { content: ' \25B2'; opacity: 1; }
+.history-table thead th[aria-sort=descending] button::after { content: ' \25BC'; opacity: 1; }
+.history-table thead th[aria-sort] { color: var(--text); }
+.history-table tbody th, .history-table tfoot th { font-size: inherit; text-transform: none; letter-spacing: 0; color: var(--text); }
+.history-table .col-order, .history-table .col-date, .history-table .col-total { white-space: nowrap; }
+.history-table .col-actions { white-space: nowrap; }
+.history-table .col-actions .btn { padding: 0.3rem 0.7rem; font-size: 0.88rem; margin-right: 0.4rem; }
+.history-table tbody tr:hover { background: #fafbfc; }
+.history-table tbody tr[data-status=cancelled] .col-total { text-decoration: line-through; color: var(--muted); }
+.history-table tr.empty td { text-align: center; color: var(--muted); padding: 1.6rem 0.8rem; }
+.history-table tfoot th, .history-table tfoot td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: 700; }
+
+#track-section { scroll-margin-top: 90px; }
+#track-frame { scroll-margin-top: 90px; }

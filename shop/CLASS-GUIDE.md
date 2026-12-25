@@ -9,7 +9,7 @@ For every week: the syllabus point, where it is on the screen, the locator, and 
 2. Jump to the week you are teaching. Each week is complete on its own.
 3. Go down the table row by row. Point at the element, then show the locator.
 4. Run the example. Then give the "Try it yourself" tasks.
-5. "Not on this screen" tells you where else in the shop that point can be shown. Other pages are in [TESTING-GUIDE.md](TESTING-GUIDE.md).
+5. "Not on this screen" tells you where else in the shop that point can be shown. Web tables, XPath and frames are on the [extra screen](#extra-profile) at the end of this file. Other pages are in [TESTING-GUIDE.md](TESTING-GUIDE.md).
 
 ## Start the app
 
@@ -65,6 +65,7 @@ Three facts about this screen:
 - [Week 8: Scaling, stability & reports](#week-8)
 - [Week 9: Git & CI/CD](#week-9)
 - [Week 10: AI testing, accessibility & career prep](#week-10)
+- [Extra screen: profile page (tables, XPath, frames)](#extra-profile)
 
 ---
 
@@ -331,7 +332,7 @@ Try it yourself
 2. Click the **Search brands** button (`page.getByRole('button', { name: 'Search brands' })`). Type `zar` in the box (`page.getByPlaceholder('Search brand')`). How many brand checkboxes are left?
 3. Go to page 2 with the **Page 2** button. Then find the same button with a CSS locator.
 
-Not on this screen: **Drag and drop**. Show it on Admin → Banners, see [TESTING-GUIDE.md section 3.14](TESTING-GUIDE.md#314-admin-banners). The assignment (login and registration) is on the login page, see [section 3.2](TESTING-GUIDE.md#32-login-and-sign-up).
+Not on this screen: **Drag and drop**. Show it on Admin → Banners, see [TESTING-GUIDE.md section 3.14](TESTING-GUIDE.md#314-admin-banners). **More XPath** (rows and columns of a table, going sideways and up): see [Extra screen: profile page](#extra-profile) at the end of this file. The assignment (login and registration) is on the login page, see [section 3.2](TESTING-GUIDE.md#32-login-and-sign-up).
 
 ---
 
@@ -427,10 +428,10 @@ Try it yourself
 
 Not on this screen:
 
-- **Web tables**: Admin → Products, see [TESTING-GUIDE.md section 3.12](TESTING-GUIDE.md#312-admin-products).
+- **Web tables**: the order history table on the profile page, see [Extra screen: profile page](#extra-profile) at the end of this file.
 - **Date pickers**: Checkout delivery date, see [section 3.6](TESTING-GUIDE.md#36-checkout-needs-login).
 - **Alerts**: Cancel order, see [section 3.7](TESTING-GUIDE.md#37-my-orders-needs-login). **Tabs**: the Invoice link in the same section.
-- **Frames**: the map on the Contact page, see [section 3.10](TESTING-GUIDE.md#310-contact-page).
+- **Frames** (and a frame inside a frame): the order tracker on the profile page, see [Extra screen: profile page](#extra-profile) at the end of this file.
 - **File upload / download** and **Read and write Excel**: Admin → Products, see [section 3.12](TESTING-GUIDE.md#312-admin-products).
 
 ---
@@ -1053,3 +1054,273 @@ Try it yourself
 3. Ask the AI agent to test the **Discount range** radios. Review its test like a pull request.
 
 Not on this screen: **Finish and polish capstone**, **code review**, **resume, GitHub review, mock interview**. These are about your own project, not about the app.
+
+---
+
+<a id="extra-profile"></a>
+## Extra screen: profile page (tables, XPath, frames)
+
+The listing screen has no table and no frame. The **profile page** has both. Use it in Week 3 (XPath) and Week 4 (web tables, frames).
+
+### How to get there
+
+1. Sign up with your own test account on http://localhost:5173/login (tab **Sign up**). Do not use the admin account.
+2. Place at least one order: add a product to the cart, go to checkout, add an address, click **Place order**. Without an order the table is empty.
+3. Move the mouse over **Profile** in the header and click **My profile**. The address is http://localhost:5173/profile.
+
+For the trainer: to show different statuses, move one order forward in Admin → Orders, and cancel another one.
+
+### Map of the page
+
+```text
++--------------------------------------------------------------------------------+
+| My profile                                                                     |
++---------------------------------------+----------------------------------------+
+| 1 Your details                        | 2 Password                             |
+|   Name  [            ]                |   Current password      [          ]   |
+|   Email [            ]                |   New password          [          ]   |
+|   [Save details]                      |   Confirm new password  [          ]   |
+|                                       |   [Change password]                    |
++---------------------------------------+----------------------------------------+
+| 3 Order history            Status [All statuses v]                             |
+|   ORDER NO.   DATE   ITEMS   TOTAL   STATUS   ACTIONS                          |
+|   ORD-...     ...    3       ...     Packed   [Track] [Invoice] [Cancel]       |
+|   ORD-...     ...    1       ...     Placed   [Track] [Invoice] [Cancel]       |
+|   Total (2 orders)           ...                                               |
++--------------------------------------------------------------------------------+
+| 4 Track your order                                                             |
+|  +-- frame #track-frame -----------------------------------------------------+ |
+|  | Order number [ORD-...      ] [Track]                                       | |
+|  | Order ORD-...   Packed · 3 items · ...                                     | |
+|  | Step  Stage  Date  State        (5 rows: Placed ... Delivered)             | |
+|  |  +-- frame #partner-frame ---------------------------------------------+  | |
+|  |  | 5 Shop Express   Tracking ID: SE-........   [Copy tracking ID]       |  | |
+|  |  |   #  Event  Date and time                                            |  | |
+|  |  +-----------------------------------------------------------------------+  | |
+|  +---------------------------------------------------------------------------+ |
++--------------------------------------------------------------------------------+
+```
+
+| # | Part | Id or test id |
+|---|---|---|
+| 1 | Details form | `profile-form`, with `profile-name`, `profile-email` |
+| 2 | Password form | `password-form`, with `current-password`, `new-password`, `confirm-password` |
+| 3 | Order history table | `order-history`, status dropdown `history-status` |
+| 4 | Tracking frame | `track-frame`. Inside it: `track-order`, `track-submit`, `track-result`, `track-steps` |
+| 5 | Partner frame (inside frame 4) | `partner-frame`. Inside it: `partner-tracking-id`, `copy-tracking`, `copy-status`, `partner-events` |
+
+Four facts about this page:
+
+- **Order numbers are random.** In this file `ORD-…` stands for a real order number. Copy one from your own table. The examples read it from the page.
+- **The header looks like capitals, but it is not.** On screen you see "ORDER NO.". The real text is "Order no.". The capitals come from the style of the page. XPath sees the real text. Playwright's `innerText()` gives the capitals.
+- **Dates follow the language of your browser**, for example "Dec 25, 2026" or "25 Dec 2026". Do not write a date in a test.
+- Parts 4 and 5 can be switched off by the admin (Store settings → **Show order tracking widget**). Then the **Track** buttons are gone too.
+
+All the examples below start with the same login. Save this helper once. Put in your own test account.
+
+```ts
+// tests/profile-helper.ts
+import { expect, type Page } from '@playwright/test';
+
+const EMAIL = 'your-test-account@example.com';   // your OWN test account, never the admin
+const PASSWORD = 'your-password';
+
+// Logs in, opens My profile and returns the order number of the first row.
+export async function openProfile(page: Page): Promise<string> {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(EMAIL);
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Log in' }).click();
+
+  await page.getByRole('button', { name: 'Profile', exact: true }).hover();
+  await page.getByRole('menuitem', { name: 'My profile' }).click();
+  await expect(page.getByRole('heading', { name: 'My profile' })).toBeVisible();
+
+  const firstRow = page.locator('#order-history tbody tr[data-order]').first();
+  await expect(firstRow).toBeVisible();                 // fails here? Place an order first
+  return (await firstRow.getAttribute('data-order'))!;
+}
+```
+
+Good to know: the login is limited to 50 tries in 15 minutes. If you see "Too many attempts", wait a few minutes.
+
+### Part A: XPath on the order history table
+
+A table is rows inside rows: `table` → `thead`, `tbody`, `tfoot` → `tr` → `th` or `td`. In each body row the order number is a `th`, the other cells are `td`. In Playwright, put `xpath=` in front: `page.locator('xpath=…')`.
+
+| What to find | XPath | Playwright |
+|---|---|---|
+| All body rows | `//table[@id="order-history"]/tbody/tr` | `page.locator('xpath=//table[@id="order-history"]/tbody/tr')` |
+| Header cells | `//table[@id="order-history"]/thead//th` | `page.locator('xpath=//table[@id="order-history"]/thead//th')` |
+| Status of one order | `//table[@id="order-history"]//tr[th[normalize-space()="ORD-…"]]/td[@class="col-status"]` | `page.locator('xpath=//table[@id="order-history"]//tr[th[normalize-space()="ORD-…"]]/td[@class="col-status"]')` |
+| Items count of one order (go sideways) | `//th[normalize-space()="ORD-…"]/following-sibling::td[2]` | `page.locator('xpath=//th[normalize-space()="ORD-…"]/following-sibling::td[2]')` |
+| A row by its attribute | `//tr[@data-order="ORD-…"]` | `page.locator('xpath=//tr[@data-order="ORD-…"]')` |
+| All cancelled rows | `//tr[@data-status="cancelled"]` | `page.locator('xpath=//tr[@data-status="cancelled"]')` |
+| Cancel button of the row whose status is Placed | `//tr[td[@class="col-status"][normalize-space()="Placed"]]//button[@data-action="cancel"]` | `page.locator('xpath=//tr[td[@class="col-status"][normalize-space()="Placed"]]//button[@data-action="cancel"]')` |
+| First row | `(//table[@id="order-history"]/tbody/tr)[1]` | `page.locator('xpath=(//table[@id="order-history"]/tbody/tr)[1]')` |
+| Last row | `(//table[@id="order-history"]/tbody/tr)[last()]` | `page.locator('xpath=(//table[@id="order-history"]/tbody/tr)[last()]')` |
+| Footer text, like "Total (2 orders)" | `//table[@id="order-history"]/tfoot/tr/th` | `page.locator('xpath=//table[@id="order-history"]/tfoot/tr/th')` |
+| From a button up to its row | `//button[@data-action="track"]/ancestor::tr` | `page.locator('xpath=//button[@data-action="track"]/ancestor::tr')` |
+| The sorted column | `//th[@aria-sort]` | `page.locator('xpath=//th[@aria-sort]')`. The attribute value is `ascending` or `descending` |
+
+How to read them:
+
+- `//` means "anywhere below". `/` means "directly inside".
+- `[@id="order-history"]` is a condition on an attribute. `[1]` and `[last()]` are positions.
+- `tr[th[...]]` means "a row that **has** such a `th` inside". The condition is in the brackets; the result is still the row.
+- `normalize-space()` is the text without spaces at the start and the end.
+- `following-sibling::td[2]` goes **sideways**: the second `td` after this cell. `ancestor::tr` goes **up**: the row around this button.
+
+When is XPath the better tool? When you must walk **up** or **sideways**: "from this order number to the status in the same row", "from this button to its row". CSS can only go down. When you go down only, CSS or a role locator is shorter. The same status cell without XPath:
+
+```ts
+page.locator('#order-history tr[data-order="ORD-…"] td.col-status');          // CSS
+page.getByRole('row', { name: /ORD-…/ }).locator('td.col-status');            // role, then CSS
+```
+
+Example A: XPath on the table.
+
+```ts
+// tests/profile-xpath.spec.ts
+import { test, expect } from '@playwright/test';
+import { openProfile } from './profile-helper';
+
+test('XPath on the order history table', async ({ page }) => {
+  const orderNo = await openProfile(page);
+  const table = '//table[@id="order-history"]';
+
+  // rows and header
+  const rows = page.locator(`xpath=${table}/tbody/tr`);
+  const count = await rows.count();
+  expect(count).toBeGreaterThan(0);
+  await expect(page.locator(`xpath=${table}/thead//th`)).toHaveCount(6);
+
+  // first row, and a row by its attribute
+  await expect(page.locator(`xpath=(${table}/tbody/tr)[1]/th`)).toHaveText(orderNo);
+  await expect(page.locator(`xpath=//tr[@data-order="${orderNo}"]`)).toHaveCount(1);
+
+  // from the order number to other cells of the same row
+  const status = page.locator(`xpath=${table}//tr[th[normalize-space()="${orderNo}"]]/td[@class="col-status"]`);
+  await expect(status).toHaveText(/^(Placed|Confirmed|Packed|Out for delivery|Delivered|Cancelled)$/);
+  const items = page.locator(`xpath=//th[normalize-space()="${orderNo}"]/following-sibling::td[2]`);
+  await expect(items).toHaveText(/^\d+$/);
+
+  // footer: the count is read from the page, not written in the test
+  const word = count === 1 ? 'order' : 'orders';
+  await expect(page.locator(`xpath=${table}/tfoot/tr/th`)).toHaveText(`Total (${count} ${word})`);
+
+  // the sorted column: at the start it is Date, newest first
+  await expect(page.locator('xpath=//th[@aria-sort]')).toHaveAttribute('aria-sort', 'descending');
+
+  // from a button up to its row (every row has a Track button while tracking is switched on)
+  await expect(page.locator('xpath=//button[@data-action="track"]/ancestor::tr')).toHaveCount(count);
+
+  // the same status cell with CSS
+  const byCss = page.locator(`#order-history tr[data-order="${orderNo}"] td.col-status`);
+  expect(await byCss.innerText()).toBe(await status.innerText());
+});
+```
+
+### Part B: frames
+
+A frame (`<iframe>`) is a page inside the page. It has its own document. `page.locator(...)` only looks in the main document, so it finds nothing inside a frame. First go into the frame with `page.frameLocator(...)`, then look for the element there.
+
+| What to find | XPath (inside the frame) | Playwright |
+|---|---|---|
+| The frame itself | (on the page) `//iframe[@id="track-frame"]` | `const frame = page.frameLocator('#track-frame')` |
+| Order number box | `//input[@id="track-order"]` | `frame.getByLabel('Order number')` |
+| Track button | `//button[@id="track-submit"]` | `frame.getByRole('button', { name: 'Track' })` |
+| All steps (always 5 rows) | `//table[@id="track-steps"]/tbody/tr` | `frame.locator('xpath=//table[@id="track-steps"]/tbody/tr')` |
+| The current stage | `//tr[@aria-current="step"]/th` | `frame.locator('xpath=//tr[@aria-current="step"]/th')` |
+| State of the step Delivered | `//tr[@data-step="delivered"]/td[last()]` | `frame.locator('xpath=//tr[@data-step="delivered"]/td[last()]')`. The text is `Done`, `Current` or `Pending` |
+
+Example B: type in the frame, read the steps table.
+
+```ts
+// tests/profile-frame.spec.ts
+import { test, expect } from '@playwright/test';
+import { openProfile } from './profile-helper';
+
+test('track an order inside the frame', async ({ page }) => {
+  const orderNo = await openProfile(page);
+
+  // the page cannot see inside the frame
+  await expect(page.locator('#track-order')).toHaveCount(0);
+
+  const frame = page.frameLocator('#track-frame');
+  await frame.getByLabel('Order number').fill(orderNo);
+  await frame.getByRole('button', { name: 'Track' }).click();
+
+  await expect(frame.locator('#track-result')).toHaveAttribute('data-order', orderNo);
+  await expect(frame.locator('xpath=//table[@id="track-steps"]/tbody/tr')).toHaveCount(5);
+  await expect(frame.locator('xpath=//tr[@data-step="placed"]/th')).toHaveText('Placed');
+  await expect(frame.locator('xpath=//tr[@data-step="delivered"]/td[last()]')).toHaveText(/^(Done|Current|Pending)$/);
+
+  // a running order has one current stage; a cancelled order has none
+  const current = frame.locator('xpath=//tr[@aria-current="step"]/th');
+  if (await current.count() === 1) console.log('Current stage:', await current.innerText());
+});
+```
+
+### Part C: a frame inside a frame
+
+The delivery partner panel is a second frame **inside** the first one. Go in step by step: page → first frame → second frame.
+
+| What to find | XPath (inside the nested frame) | Playwright |
+|---|---|---|
+| The nested frame | (inside the first frame) `//iframe[@id="partner-frame"]` | `const partner = frame.frameLocator('#partner-frame')` |
+| Tracking ID | `//strong[@id="partner-tracking-id"]` | `partner.locator('#partner-tracking-id')`. It matches `/^SE-[0-9A-Z]{8}$/` |
+| First event (always "Order received") | `//table[@id="partner-events"]/tbody/tr[1]/td[2]` | `partner.locator('xpath=//table[@id="partner-events"]/tbody/tr[1]/td[2]')` |
+| Copy button | `//button[@id="copy-tracking"]` | `partner.getByRole('button', { name: 'Copy tracking ID' })` |
+| "Copied" message | `//span[@id="copy-status"]` | `partner.locator('#copy-status')` |
+
+Example C: the nested frame.
+
+```ts
+// tests/profile-nested-frame.spec.ts
+import { test, expect } from '@playwright/test';
+import { openProfile } from './profile-helper';
+
+test('read the delivery partner panel in the nested frame', async ({ page }) => {
+  const orderNo = await openProfile(page);
+
+  const frame = page.frameLocator('#track-frame');
+  await frame.getByLabel('Order number').fill(orderNo);
+  await frame.getByRole('button', { name: 'Track' }).click();
+  await expect(frame.locator('#track-result')).toHaveAttribute('data-order', orderNo);
+
+  const partner = frame.frameLocator('#partner-frame');
+  await expect(partner.locator('#partner-name')).toHaveText('Shop Express');
+  await expect(partner.locator('#partner-tracking-id')).toHaveText(/^SE-[0-9A-Z]{8}$/);
+  await expect(partner.locator('xpath=//table[@id="partner-events"]/tbody/tr[1]/td[2]')).toHaveText('Order received');
+
+  await partner.getByRole('button', { name: 'Copy tracking ID' }).click();
+  await expect(partner.locator('#copy-status')).toHaveText('Copied');     // gone again after about 2 seconds
+});
+```
+
+### Profile forms: negative tests
+
+> **Warning: this is the shop's one shared database.** Use your own test account. Never change the email or the password of the admin account. If you change your own password in a test, change it back, or the next login fails.
+
+| # | Steps | Expected result |
+|---|---|---|
+| 1 | In **Email** type `not-an-email`, click **Save details** | Red message under the form: `Enter a valid email` |
+| 2 | In **Email** type the email of another account, click **Save details** | `An account with this email already exists` |
+| 3 | Type two different values in **New password** and **Confirm new password**, click **Change password** | `Passwords do not match` |
+| 4 | Type a wrong **Current password** (new and confirm are the same), click **Change password** | `Current password is incorrect`. You are still logged in |
+| 5 | Change the **Name**, click **Save details** | Green message `Profile updated`. The name in the Profile menu changes |
+| 6 | Type the right current password and a new one twice, click **Change password** | Green message `Password changed`. The three boxes are empty |
+
+Locators: `page.locator('#profile-email')`, `page.locator('#new-password')`, `page.getByRole('button', { name: 'Save details' })`. The red message is `page.getByRole('alert')`. The green message is `page.getByRole('status')`; it disappears after about 3.5 seconds. Careful with labels: `page.getByLabel('New password')` matches two boxes, because "Confirm new password" has the same words. Use `page.getByLabel('New password', { exact: true })`.
+
+Try it yourself
+
+1. Write an XPath for the **Total** cell of your first order. Start from the order number and go sideways.
+2. Choose **Cancelled** in the Status dropdown (`page.getByTestId('history-status')`). Check with XPath that every body row has `data-status="cancelled"`, or that the table says `No orders with this status.`
+3. Click the **Total** header button twice. Which value does `//th[@aria-sort]` have after each click?
+4. Click **Track** in a row of the table. Do not type anything. Check inside the frame that `#track-result` has that order number.
+5. Inside the frame, track `ORD-DOESNOTEXIST`. Which message do you see? Find it with `frame.locator('#track-error')`.
+6. Write test 3 from the negative tests table. Why does it not need a real password?
+
+More about this page (all elements, the API calls behind it): [TESTING-GUIDE.md section 3.17](TESTING-GUIDE.md#317-profile-page-needs-login) and [section 3.18](TESTING-GUIDE.md#318-order-tracking-iframe-and-nested-iframe-needs-login).

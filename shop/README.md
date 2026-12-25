@@ -5,7 +5,9 @@ from **Admin → Store settings** (saved in the database), so the same code can 
 
 **Using this shop to practise Playwright (or to test it)?** See [TESTING-GUIDE.md](TESTING-GUIDE.md): every page, element, locator and example action in one place. The shop has one shared remote database, so tests create real records there: use clearly named test data and clean up after yourself (see section 0 of the guide).
 
-**Teaching or following the class on the product listing screen?** See [CLASS-GUIDE.md](CLASS-GUIDE.md): a week-by-week class guide for the listing screen.
+**Teaching or following the class on the product listing screen?** See [CLASS-GUIDE.md](CLASS-GUIDE.md): a week-by-week class guide for the listing screen, plus an extra screen (the profile page) for web tables, XPath and frames.
+
+**Main URLs** – `/` home and product listing, `/login`, `/cart`, `/checkout`, `/orders`, `/orders/<id>/invoice`, `/addresses`, `/profile`, `/track`, `/contact`, `/admin/*`; `/embed/track` and `/embed/partner` are the pages shown inside the tracking iframes (no header or footer).
 
 ## Features
 
@@ -32,7 +34,11 @@ Collar: Spread), filter and sort the products table (category, brand, stock leve
 
 **Contact page** – `/contact` (linked from the footer) shows the address, phone, email, opening hours and an embedded map with an "Open in Google Maps" link; all of it is filled in under **Admin → Store settings → Contact & location**, and the page shows a friendly empty state until then.
 
-**Also a Playwright practice app** – the shop covers many UI-automation topics: radios (payment, time slot), checkboxes (cart, menu), dropdowns, a date picker, drag and drop, file upload and download, alerts and confirm dialogs, a new tab (invoice), an iframe (contact map), tables, and a REST API secured with JWT. Main controls carry stable `data-testid` attributes, listed in [client/README.md](client/README.md).
+**Profile page** – `/profile` (Profile menu → "My profile", login required): change your name and email, change your password (the current one is asked for), and see every order in one sortable "Order history" table with a status filter, a totals row and Track / Invoice / Cancel buttons per order.
+
+**Order tracking** – `/track` (footer link "Track order", login required) and the profile page show an order tracker inside an iframe (`/embed/track`): type one of your own order numbers to see its five delivery steps. Inside it a second, nested iframe (`/embed/partner`) shows the delivery partner's panel with a tracking ID, a "Copy tracking ID" button and the shipment events. Switch it off with **Admin → Store settings → Show order tracking widget**.
+
+**Also a Playwright practice app** – the shop covers many UI-automation topics: radios (payment, time slot), checkboxes (cart, menu), dropdowns, a date picker, drag and drop, file upload and download, alerts and confirm dialogs, a new tab (invoice), iframes (contact map; a same-origin order tracker with a nested iframe), web tables for XPath practice (order history on the profile page), and a REST API secured with JWT. Main controls carry stable `data-testid` attributes, listed in [client/README.md](client/README.md).
 
 **Homepage by category** – with no search, category or filter selected, the home page shows one section per category; admins add categories under **Admin → Categories** or directly in the product form.
 
@@ -102,10 +108,10 @@ On a network that re-signs HTTPS traffic, run with `NODE_OPTIONS=--use-system-ca
 ## Layout
 ```
 server/   Express API  (src/routes, src/models, src/middleware, test/)
-client/   React app    (src/pages, src/pages/admin, src/context, src/components, src/components/listing, src/lib)
+client/   React app    (src/pages, src/pages/admin, src/pages/embed, src/context, src/components, src/components/listing, src/lib)
 start.bat              one-click restart of API + website (Windows)
 TESTING-GUIDE.md       Playwright guide: pages, locators, test ids, API testing
-CLASS-GUIDE.md         Week-by-week class guide for the product listing screen
+CLASS-GUIDE.md         Week-by-week class guide for the product listing screen, plus the profile page (tables, XPath, frames)
 ```
 Details for each folder: [server](server/README.md) and [client](client/README.md).
 

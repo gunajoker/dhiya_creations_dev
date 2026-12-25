@@ -5,7 +5,7 @@
 | File | Description |
 | --- | --- |
 | `index.js` | Entry point: checks production settings, stops with a message if `MONGO_URI` is missing, connects to MongoDB, creates the admin, starts the server |
-| `app.js` | Builds the Express app: security headers, CORS, `/api/*` routes, `/uploads`, serves `client/dist` if built; CSP `frame-src` allows `https:` (Contact page map); mounts the product sheet router at `/api/products/admin` |
+| `app.js` | Builds the Express app: security headers, CORS, `/api/*` routes, `/uploads`, serves `client/dist` if built; CSP `frame-src` allows `'self'` and `https:` (order tracking frames, Contact page map); mounts the product sheet router at `/api/products/admin` |
 | `bootstrap.js` | `ensureAdmin()`: creates the first admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` if missing; `ensureMenuFlags()` (runs on every start) sets `showInMenu` on categories that lack it (first 5 by name in) |
 | `seed.js` | Seed script, see below |
 | `seed-catalog.js` | Demo catalogue used by `seed.js`: builds 130 products (same data on every run), draws their SVG pictures, and gives the 8 original sample products a brand, colours, MRP, rating and filter details |

@@ -30,7 +30,7 @@ function SettingsForm() {
       const { deliverySlots, maxDeliveryDays, ...editable } = v;
       const contact = {};
       ['contactPhone', 'contactEmail', 'storeAddress', 'openingHours', 'mapEmbedUrl'].forEach((k) => { contact[k] = text(k).trim(); }); // '' clears a field
-      setSettings(await api('/settings', { method: 'PUT', body: { ...editable, ...contact, deliveryFee: Number(v.deliveryFee), bannerIntervalSeconds: Number(v.bannerIntervalSeconds) } }));
+      setSettings(await api('/settings', { method: 'PUT', body: { ...editable, ...contact, showOrderTracking: v.showOrderTracking !== false, deliveryFee: Number(v.deliveryFee), bannerIntervalSeconds: Number(v.bannerIntervalSeconds) } }));
       toast.success('Store settings saved');
     } catch (err) {
       toast.error(err.message);
@@ -61,6 +61,7 @@ function SettingsForm() {
             <span id="map-help" className="muted small">On OpenStreetMap or Google Maps choose Share &gt; Embed a map and paste the https:// address from the iframe's src here. Leave empty to hide the map.</span>
           </label>
         </fieldset>
+        <label className="check"><input type="checkbox" id="show-order-tracking" checked={v.showOrderTracking !== false} onChange={(e) => setV({ ...v, showOrderTracking: e.target.checked })} /> Show order tracking widget</label>
         <button className="btn primary">Save settings</button>
       </form>
     </div>

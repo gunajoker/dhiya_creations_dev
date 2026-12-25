@@ -7,7 +7,7 @@ import { User } from '../models/User.js';
 import { getStoreSettings } from '../models/Setting.js';
 import { requireAuth, requireAdmin } from '../middleware/auth.js';
 import { readAddress } from './addresses.js';
-import { ORDER_STATUSES, CANCELLABLE_STATUSES } from '../config/storeConfig.js';
+import { ORDER_STATUSES, ORDER_STATUS_LABELS, TRACKING_STEPS, CANCELLABLE_STATUSES } from '../config/storeConfig.js';
 import { HttpError, asyncHandler, escapeRegex, isId, str } from '../utils/http.js';
 
 const router = Router();
@@ -183,6 +183,81 @@ router.get(
   asyncHandler(async (req, res) => {
     const orders = await Order.find({ user: req.user._id }).sort('-createdAt').lean();
     res.json(orders.map(present));
+  })
+);
+
+// ---------- Order tracking (declared before "/:id" so "track" isn't read as an id) ----------
+
+// The (made-up) delivery partner shown by the tracking widget, and how it words each status.
+const PARTNER_NAME = 'Shop Express';
+const PARTNER_EVENTS = {
+  placed: 'Order received',
+  confirmed: 'Order confirmed by store',
+  packed: 'Packed at warehouse',
+  out_for_delivery: 'Out for delivery',
+  delivered: 'Delivered',
+  cancelled: 'Shipment cancelled',
+};
+
+// Always the same for the same order: "SE-" + 8 letters/digits worked out from the order id.
+const trackingId = (order) =>
+  'SE-' +
+  BigInt('0x' + crypto.createHash('sha256').update(String(order._id)).digest('hex'))
+    .toString(36)
+    .toUpperCase()
+    .slice(0, 8);
+
+// What the tracking widget shows. Deliberately leaves out the customer's name, address and phone.
+function trackingView(order, settings) {
+  const history = [...(order.statusHistory || [])].filter((h) => h?.at).sort((a, b) => new Date(a.at) - new Date(b.at));
+  const reachedAt = new Map();
+  for (const h of history) if (!reachedAt.has(h.status)) reachedAt.set(h.status, h.at);
+  if (!reachedAt.has('placed')) reachedAt.set('placed', order.createdAt);
+
+  const cancelled = order.status === 'cancelled';
+  const position = TRACKING_STEPS.indexOf(order.status);
+  const view = {
+    orderNumber: order.orderNumber,
+    status: order.status,
+    statusLabel: ORDER_STATUS_LABELS[order.status] || order.status,
+    placedAt: order.createdAt,
+    itemCount: (order.items || []).reduce((n, i) => n + (Number(i.qty) || 0), 0),
+    total: order.total,
+    deliveryDate: order.deliveryDate || '',
+    deliverySlot: order.deliverySlot || '',
+    cancelled,
+    steps: TRACKING_STEPS.map((status, i) => ({
+      status,
+      label: ORDER_STATUS_LABELS[status],
+      // A cancelled order keeps the steps it had reached; otherwise everything up to the current status is done.
+      done: cancelled ? reachedAt.has(status) : i <= position,
+      current: !cancelled && i === position,
+      at: reachedAt.get(status) ?? null,
+    })),
+    partner: {
+      name: PARTNER_NAME,
+      trackingId: trackingId(order),
+      phone: str(settings.contactPhone),
+      events: history.filter((h) => PARTNER_EVENTS[h.status]).map((h) => ({ event: PARTNER_EVENTS[h.status], at: h.at })),
+    },
+  };
+  if (cancelled) view.cancelledAt = reachedAt.get('cancelled') ?? order.updatedAt ?? null;
+  return view;
+}
+
+// Look up one of your own orders by its order number (any letter case). An admin may look up any order.
+// Someone else's order answers exactly like a number that does not exist.
+router.get(
+  '/track/:orderNumber',
+  asyncHandler(async (req, res) => {
+    const number = str(req.params.orderNumber);
+    const notFound = new HttpError(404, 'No order with that number in your account');
+    if (!number || number.length > 40) throw notFound;
+    const filter = { orderNumber: new RegExp(`^${escapeRegex(number)}$`, 'i') };
+    if (req.user.role !== 'admin') filter.user = req.user._id;
+    const order = await Order.findOne(filter).lean();
+    if (!order) throw notFound;
+    res.json(trackingView(order, await getStoreSettings()));
   })
 );
 

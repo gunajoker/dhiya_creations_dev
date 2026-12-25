@@ -5,7 +5,9 @@ const BASE = import.meta.env.VITE_API_URL || ''; // empty = same origin (Vite pr
 export const getToken = () => localStorage.getItem(TOKEN_KEY);
 export const setToken = (t) => (t ? localStorage.setItem(TOKEN_KEY, t) : localStorage.removeItem(TOKEN_KEY));
 
-export async function api(path, { method = 'GET', body, form } = {}) {
+// `quiet: true` (used by the pages inside the tracking iframes): a 401 is only thrown, it does not log the shopper out.
+// The thrown Error carries the HTTP status as `err.status`.
+export async function api(path, { method = 'GET', body, form, quiet = false } = {}) {
   const headers = {};
   const token = getToken();
   if (token) headers.Authorization = `Bearer ${token}`;
@@ -26,8 +28,10 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   }
   const data = await res.json().catch(() => null);
   if (!res.ok) {
-    if (res.status === 401 && token) window.dispatchEvent(new Event('auth:expired'));
-    throw new Error(data?.message || 'Something went wrong');
+    if (res.status === 401 && token && !quiet) window.dispatchEvent(new Event('auth:expired'));
+    const err = new Error(data?.message || 'Something went wrong');
+    err.status = res.status;
+    throw err;
   }
   return data;
 }
