@@ -13,7 +13,7 @@ For every week: the syllabus point, where it is on the screen, the locator, and 
 
 ## Start the app
 
-Run **`start.bat local`** in the `shop` folder. `local` is the practice database with demo products. Plain `start.bat` uses the **real store database**: never use it in class. The website is http://localhost:5173 and the API is http://localhost:5000/api. To reach the screen, open http://localhost:5173/?all=1 (or home page → **All products →**), or click a category such as **Fashion** in the top menu, or type a word in the search box. The examples expect `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. Save each example in the `tests` folder and run it with `npx playwright test`.
+Run **`start.bat`** in the `shop` folder. The app uses the shop's one shared remote database (`MONGO_URI` in `server/.env`). There is no separate practice database, and no reset by deleting a folder. Tests create real records in that shared database (orders, products, addresses). So use clearly named test data (for example names starting with "TEST"), clean up what you create, and do not delete or edit products you did not create. For a private copy, point `MONGO_URI` in `server/.env` at your own free MongoDB Atlas database and run `npm run seed -- --demo` in `server/` once. The website is http://localhost:5173 and the API is http://localhost:5000/api. To reach the screen, open http://localhost:5173/?all=1 (or home page → **All products →**), or click a category such as **Fashion** in the top menu, or type a word in the search box. The examples expect `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. Save each example in the `tests` folder and run it with `npx playwright test`.
 
 ## Map of the screen
 
@@ -71,11 +71,11 @@ Three facts about this screen:
 <a id="week-1"></a>
 ## Week 1: Foundations: Agile, Jira & JavaScript
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). No Playwright this week. We use the screen as the **thing we describe and model**. The locator column is for the trainer; locators are taught in Week 3.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). No Playwright this week. We use the screen as the **thing we describe and model**. The locator column is for the trainer; locators are taught in Week 3.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
-| Node.js, VS Code, Git | Not an element | none | `start.bat local` runs the shop with Node.js. Open the `shop` folder in VS Code and show the two running windows |
+| Node.js, VS Code, Git | Not an element | none | `start.bat` runs the shop with Node.js. Open the `shop` folder in VS Code and show the two running windows |
 | Variables, data types, loops | One product card | `page.getByTestId('product-card')` | Name is a string, price is a number, "in stock" is a boolean. The grid is a loop over a list of products |
 | Functions: normal, anonymous, arrow | Discount text on a card, like "(35% OFF)" | `page.getByTestId('card-discount')` | Write a function that works out the percent from old price and price |
 | Callbacks and closures | Brand checkboxes | `page.getByTestId('filter-brand')` | A function that remembers one brand and returns a filter function |
@@ -134,7 +134,7 @@ Try it yourself
 <a id="week-2"></a>
 ## Week 2: TypeScript, async & your first test
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. Locators are taught next week; this week we only use the test ids in the table.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. Locators are taught next week; this week we only use the test ids in the table.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -226,7 +226,7 @@ Not on this screen: nothing. Every point of this week can be shown here.
 <a id="week-3"></a>
 ## Week 3: Locators & actions
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -338,7 +338,7 @@ Not on this screen: **Drag and drop**. Show it on Admin → Banners, see [TESTIN
 <a id="week-4"></a>
 ## Week 4: Assertions & tricky elements
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -438,7 +438,7 @@ Not on this screen:
 <a id="week-5"></a>
 ## Week 5: End-to-end flows & debugging
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -518,7 +518,7 @@ Not on this screen: the **checkout** part of the flow and **Capture order ID**. 
 <a id="week-6"></a>
 ## Week 6: Framework design
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). This week has three files. Keep the folder names: `pages`, `data`, `tests`.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). This week has three files. Keep the folder names: `pages`, `data`, `tests`.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -666,7 +666,7 @@ Not on this screen: nothing. This week is about how the test code is organised. 
 <a id="week-7"></a>
 ## Week 7: API testing & mocking
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. The API is at http://localhost:5000/api.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The examples need `baseURL: 'http://localhost:5173'` in `playwright.config.ts`. The API is at http://localhost:5000/api.
 
 The screen makes two calls. Show them in the browser's Network tab:
 
@@ -800,7 +800,7 @@ Try it yourself
 
 Not on this screen:
 
-- **POST, PUT, DELETE** and **Auth tokens**: they need the admin login. Use them only with `start.bat local`. See [TESTING-GUIDE.md section 5](TESTING-GUIDE.md#5-api-testing).
+- **POST, PUT, DELETE** and **Auth tokens**: they need the admin login. They change real records in the shared database: use "TEST" names and delete what you create. See [TESTING-GUIDE.md section 5](TESTING-GUIDE.md#5-api-testing).
 - **Setup project** (log in once, reuse the login): the listing needs no login. Use the login flow in [section 5](TESTING-GUIDE.md#5-api-testing).
 
 ---
@@ -808,7 +808,7 @@ Not on this screen:
 <a id="week-8"></a>
 ## Week 8: Scaling, stability & reports
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). This week is mostly about the config file and the command line. The screen gives us the tests to run.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). This week is mostly about the config file and the command line. The screen gives us the tests to run.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|
@@ -956,11 +956,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Start the shop (practice database with demo data)
+      - name: Start the shop (database from repository secrets)
         working-directory: shop
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
         run: |
           npm run install:all
-          npm run dev:memory &
+          npm run dev:server &
           npm run dev:client &
           npx wait-on http://localhost:5173 http://localhost:5000/api/health
       - name: Run the tests
@@ -975,7 +978,7 @@ jobs:
           path: playwright-report
 ```
 
-Secrets: this smoke test needs none, because the listing needs no login. A test that logs in must read the password from a secret, like `${{ secrets.ADMIN_PASSWORD }}`. Never write a password in the workflow file.
+Secrets: the shop needs two to start, `MONGO_URI` and `JWT_SECRET`. Add them under Settings → Secrets and variables → Actions. The smoke test itself needs none, because the listing needs no login. A test that logs in must read the password from a secret, like `${{ secrets.ADMIN_PASSWORD }}`. Never write a password in the workflow file.
 
 Try it yourself
 
@@ -990,7 +993,7 @@ Not on this screen: every point of this week. Git, GitHub Actions, Jenkins and D
 <a id="week-10"></a>
 ## Week 10: AI testing, accessibility & career prep
 
-Open: http://localhost:5173/?all=1 (app started with `start.bat local`). The example needs `baseURL: 'http://localhost:5173'` in `playwright.config.ts` and `npm i -D @axe-core/playwright`.
+Open: http://localhost:5173/?all=1 (app started with `start.bat`). The example needs `baseURL: 'http://localhost:5173'` in `playwright.config.ts` and `npm i -D @axe-core/playwright`.
 
 | Syllabus point | Where on this screen | Element + locator | What to do / show |
 |---|---|---|---|

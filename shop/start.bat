@@ -3,10 +3,10 @@ setlocal EnableExtensions
 rem ======================================================================
 rem  Shop launcher: stops any running copy, then starts the API and website.
 rem
-rem    start.bat          your real MongoDB from server\.env (MONGO_URI, e.g. Atlas)  [default]
-rem    start.bat local    local dev database with demo data (kept in server\.devdata)
-rem    start.bat real     same as the default (kept so older habits still work)
+rem    start.bat          starts both, using the MongoDB in server\.env (MONGO_URI, e.g. Atlas)
 rem    start.bat dry      only show what would be stopped/started
+rem
+rem  The shop always uses the remote database named in server\.env. There is no local database.
 rem
 rem  It stops only: windows it opened earlier, and whatever is listening on
 rem  the two ports below. Other programs are left alone.
@@ -15,19 +15,15 @@ rem ======================================================================
 set "ROOT=%~dp0"
 set "API_PORT=5000"
 set "WEB_PORT=5173"
-set "MODE=real"
 set "DRY="
 for %%A in (%*) do (
-  if /i "%%A"=="real" set "MODE=real"
-  if /i "%%A"=="memory" set "MODE=memory"
-  if /i "%%A"=="local" set "MODE=memory"
   if /i "%%A"=="dry" set "DRY=1"
 )
 
-if "%MODE%"=="real" (set "API_CMD=npm run dev") else (set "API_CMD=npm run dev:memory")
+set "API_CMD=npm run dev"
 
 echo.
-echo  Shop launcher  [database: %MODE%]
+echo  Shop launcher  [database: MONGO_URI from server\.env]
 if defined DRY echo  *** DRY RUN: nothing will be stopped or started ***
 echo.
 
@@ -53,7 +49,7 @@ if not exist "%ROOT%server\node_modules" (
 if not exist "%ROOT%client\node_modules" (
   if defined DRY (echo   [dry] would run npm install in client) else (echo   installing client packages... & pushd "%ROOT%client" & call npm install & popd)
 )
-if "%MODE%"=="real" if not exist "%ROOT%server\.env" echo   WARNING: server\.env not found - copy server\.env.example to server\.env and set MONGO_URI
+if not exist "%ROOT%server\.env" echo   WARNING: server\.env not found - copy server\.env.example to server\.env and set MONGO_URI
 
 rem ---------- 3. start both ----------
 echo [3/4] Starting API server (%API_CMD%) and website (npm run dev)...
@@ -66,7 +62,7 @@ powershell -NoProfile -Command "Start-Process -WorkingDirectory '%ROOT%server' -
 powershell -NoProfile -Command "Start-Process -WorkingDirectory '%ROOT%client' -FilePath cmd.exe -ArgumentList '/k','set SHOP_DEV=web& title Shop Website& npm run dev'"
 
 rem ---------- 4. wait for the API, then open the browser ----------
-echo [4/4] Waiting for the API (the local dev database can take ~20 seconds the first time)...
+echo [4/4] Waiting for the API...
 set /a TRIES=0
 :wait
 curl -s -f -o nul http://localhost:%API_PORT%/api/health && goto :ready
@@ -85,7 +81,6 @@ goto :done
 echo.
 echo  API:      http://localhost:%API_PORT%
 echo  Website:  http://localhost:%WEB_PORT%
-if "%MODE%"=="memory" echo  Admin:    admin@shop.local / Admin@12345   ^(dev database - data is kept between restarts^)
 start "" http://localhost:%WEB_PORT%
 
 :done

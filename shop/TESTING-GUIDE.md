@@ -13,17 +13,20 @@ This shop is built to be tested. Every screen below lists **what you can test, o
 
 | What | Value |
 |---|---|
-| Start everything | `start.bat local` (**use `local` for practice**, see the warning below). It first stops whatever is already running on ports 5000 and 5173 |
+| Start everything | `start.bat`. It first stops whatever is already running on ports 5000 and 5173 |
+| Database | The shop's one shared remote database, named by `MONGO_URI` in `server\.env`. There is no separate practice database (see the note below) |
 | Website | http://localhost:5173 |
 | API | http://localhost:5000/api (health check: `GET /api/health`) |
 | Admin login | `admin@shop.local` / `Admin@12345` (the demo admin; change it for a real shop) |
 | Customer login | There is no built-in customer. Use the **Sign up** tab, or `POST /api/auth/register` |
-| Demo data | `start.bat local` creates 3 categories (Fashion, Electronics, Groceries), about 138 products with pictures (8 originals + a 130-product catalogue with brands, colours, MRP/discounts and ratings) and 3 banners the first time |
-| Reset to a clean slate | Close the two "Shop" windows, delete `server\.devdata`, run `start.bat local` again |
+| Demo data | `npm run seed -- --demo` in `server\` (run once per database) creates 3 categories (Fashion, Electronics, Groceries), about 138 products with pictures (8 originals + a 130-product catalogue with brands, colours, MRP/discounts and ratings) and 3 banners |
+| Reset | There is no reset: nothing is wiped by deleting a folder. Remove the records your tests created |
 
-> **Warning: never run practice tests against your real store.**
-> A plain `start.bat` (or `start.bat real`) uses the real database from `server\.env`. Tests would create and delete
-> real products and orders there. For practice use **`start.bat local`**, which has its own throw-away database.
+> **Note: your tests write to the shared database.**
+> Tests create real records there (orders, products, addresses), and everyone using the same database sees them.
+> Use clearly named test data (e.g. names starting with `TEST`), clean up what you create, and do not delete or edit
+> products you did not create. For a private copy, point `MONGO_URI` in `server\.env` at your own free MongoDB Atlas
+> database and run `npm run seed -- --demo` in `server\` once.
 
 **Things that will trip up your tests**
 
@@ -564,7 +567,7 @@ await page.route('**/uploads/**', (route) => route.abort());                    
 | 6 | Framework design | Page objects for Login, Shop, Cart, Checkout, Orders, Admin pages; fixtures for a logged-in customer and admin; tags like `@smoke` and `@admin` |
 | 7 | API testing and mocking | [Section 5](#5-api-testing): register, login, products CRUD, cart, order, cancel, 403/409 cases; storage state; mocking `/api/products/home`; screenshot comparison; mobile emulation |
 | 8 | Scaling, stability, reports | Run the whole suite in parallel with unique data per worker; add retries; HTML and Allure reports |
-| 9 | Git and CI/CD | Start the app in CI (`npm run build`, then `npm start` serves the site and API on :5000 against a MongoDB, or `npm run dev:memory` for a throw-away one) and run Playwright against it with GitHub Actions / Jenkins / Docker |
+| 9 | Git and CI/CD | Start the app in CI (`npm run build`, then `npm start` serves the site and API on :5000 against the MongoDB in `MONGO_URI`, taken from a CI secret) and run Playwright against it with GitHub Actions / Jenkins / Docker |
 | 10 | AI testing, accessibility, career | axe-core on every page; Playwright MCP exploring the shop; interview questions around the flows above |
 
 ---

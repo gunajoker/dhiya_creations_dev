@@ -3,7 +3,7 @@
 Cash-on-delivery store with a customer side and an admin side. Branding, currency and delivery fee are editable
 from **Admin → Store settings** (saved in the database), so the same code can run any shop.
 
-**Using this shop to practise Playwright (or to test it)?** See [TESTING-GUIDE.md](TESTING-GUIDE.md): every page, element, locator and example action in one place. Run `start.bat local` first so you never touch the real database.
+**Using this shop to practise Playwright (or to test it)?** See [TESTING-GUIDE.md](TESTING-GUIDE.md): every page, element, locator and example action in one place. The shop has one shared remote database, so tests create real records there: use clearly named test data and clean up after yourself (see section 0 of the guide).
 
 **Teaching or following the class on the product listing screen?** See [CLASS-GUIDE.md](CLASS-GUIDE.md): a week-by-week class guide for the listing screen.
 
@@ -53,41 +53,34 @@ always taken from the database, never from the browser.
 
 ## Run it
 
-Requires Node 20+.
+Requires Node 20+ and a remote MongoDB (e.g. a free MongoDB Atlas database). The shop runs only against the
+database named by `MONGO_URI` in `server/.env`; there is no local database mode, and the server stops with a clear
+message when `MONGO_URI` is missing.
 
 ```bash
 npm run install:all          # installs server + client
 ```
+
+### Database (once)
+Copy `server/.env.example` to `server/.env` and set `MONGO_URI`, for example
+`mongodb+srv://<user>:<password>@<cluster>/shop` (URL-encode special characters in the password and allow your IP in
+Atlas → Network Access). Never commit `server/.env`.
 
 ### Easiest – one click (`start.bat`, Windows)
 Double-click `start.bat` (or run it from a terminal). It stops any running copy, starts the API server and the
 website, each in its own window ("Shop API", "Shop Website"), waits until the API answers, then opens http://localhost:5173.
 
 ```bat
-start.bat          :: default = real MongoDB from MONGO_URI in server\.env (e.g. Atlas)
-start.bat real     :: same as the default
-start.bat local    :: local dev database with demo data (saved in server/.devdata, survives restarts)
-start.bat dry      :: only print what it would stop / start (can be combined, e.g. start.bat local dry)
+start.bat          :: starts both, using the MongoDB from MONGO_URI in server\.env
+start.bat dry      :: only print what it would stop / start
 ```
-`start.bat memory` is still accepted as an alias of `local`. The default mode needs `server\.env` with `MONGO_URI`
-(copy `server\.env.example`); the launcher warns if the file is missing. It stops only the windows it opened earlier (marked `SHOP_DEV`) and whatever listens on the API and website ports;
+The launcher warns if `server\.env` is missing. It stops only the windows it opened earlier (marked `SHOP_DEV`) and whatever listens on the API and website ports;
 other programs are untouched. The ports (5000 API, 5173 website) are variables at the top of the file.
 Run `npm run install:all` once first.
 
-### Option A – try it right now (no database install; same as `start.bat local`)
-```bash
-npm run dev:memory           # API on :5000 with a local dev MongoDB saved in server/.devdata + demo data (first run only)
-npm run dev:client           # in a second terminal -> http://localhost:5173
-```
-Data is kept between restarts; delete `server/.devdata` to start fresh.
-
-### Option B – real MongoDB (same as plain `start.bat`)
-1. Put a connection string in `server/.env` (copy `server/.env.example`):
-   - local: `docker compose up -d`, then `MONGO_URI=mongodb://127.0.0.1:27017/shop`
-   - Atlas: `mongodb+srv://<user>:<password>@<cluster>/shop` (URL-encode special characters in the password and
-     allow your IP in Atlas → Network Access)
-2. `npm run dev:server` and `npm run dev:client` → http://localhost:5173
-3. Optional sample data: `npm run seed -- --demo` (always adds the samples, with pictures; `-- --demo-if-empty` adds them only when there are no categories and no products; `-- --demo-images` only gives existing sample products their pictures; `-- --demo-banners` adds 3 sample homepage slides after any existing banners, skipping titles that already exist, so it is safe to re-run; `-- --demo-catalog` adds 130 demo products (Fashion 90, Electronics 20, Groceries 20) with brands, colours, discounts, ratings and generated pictures, skipping names that already exist; a fresh demo seed adds the slides and the catalogue too)
+### By hand (same as `start.bat`)
+1. `npm run dev:server` and, in a second terminal, `npm run dev:client` → http://localhost:5173
+2. Optional sample data: `npm run seed -- --demo` (always adds the samples, with pictures; `-- --demo-if-empty` adds them only when there are no categories and no products; `-- --demo-images` only gives existing sample products their pictures; `-- --demo-banners` adds 3 sample homepage slides after any existing banners, skipping titles that already exist, so it is safe to re-run; `-- --demo-catalog` adds 130 demo products (Fashion 90, Electronics 20, Groceries 20) with brands, colours, discounts, ratings and generated pictures, skipping names that already exist; a fresh demo seed adds the slides and the catalogue too)
 
 The admin account is created on first start from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `server/.env`
 (defaults `admin@shop.local` / `Admin@12345` – change them). Admin logs in on the same login page and is sent to `/admin`.
@@ -103,13 +96,13 @@ Set `NODE_ENV=production` and a long random `JWT_SECRET`; the server refuses to 
 ```bash
 npm test                     # API tests against an in-memory MongoDB (first run downloads the MongoDB binary)
 ```
+The in-memory MongoDB exists only while the tests run: nothing is stored and the remote database is never touched.
 On a network that re-signs HTTPS traffic, run with `NODE_OPTIONS=--use-system-ca` so Node trusts the system certificates.
 
 ## Layout
 ```
-server/   Express API  (src/routes, src/models, src/middleware, scripts/, test/)
+server/   Express API  (src/routes, src/models, src/middleware, test/)
 client/   React app    (src/pages, src/pages/admin, src/context, src/components, src/components/listing, src/lib)
-docker-compose.yml     local MongoDB
 start.bat              one-click restart of API + website (Windows)
 TESTING-GUIDE.md       Playwright guide: pages, locators, test ids, API testing
 CLASS-GUIDE.md         Week-by-week class guide for the product listing screen

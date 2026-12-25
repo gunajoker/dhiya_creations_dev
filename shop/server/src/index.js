@@ -3,7 +3,12 @@ import mongoose from 'mongoose';
 import { createApp } from './app.js';
 import { ensureAdmin, ensureMenuFlags } from './bootstrap.js';
 
-const { MONGO_URI = 'mongodb://127.0.0.1:27017/shop', PORT = 5000, NODE_ENV } = process.env;
+const { MONGO_URI, PORT = 5000, NODE_ENV } = process.env;
+
+if (!MONGO_URI) {
+  console.error('MONGO_URI is not set. Put your MongoDB connection string in server/.env (see .env.example).');
+  process.exit(1);
+}
 
 if (NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET.startsWith('change-me'))) {
   console.error('Refusing to start: set a strong JWT_SECRET in production.');
@@ -13,8 +18,9 @@ if (NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SEC
 try {
   await mongoose.connect(MONGO_URI, { serverSelectionTimeoutMS: 5000 });
 } catch (err) {
-  console.error(`Could not connect to MongoDB at ${MONGO_URI}\n  ${err.message}`);
-  console.error('Start MongoDB first (e.g. "docker compose up -d" in the shop folder) or fix MONGO_URI in server/.env');
+  // The connection string holds the password, so it is never printed.
+  console.error(`Could not connect to MongoDB\n  ${err.message}`);
+  console.error('Check MONGO_URI in server/.env (user, password, cluster name) and that this computer is allowed in the database network access list.');
   process.exit(1);
 }
 console.log('MongoDB connected');

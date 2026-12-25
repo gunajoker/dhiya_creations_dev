@@ -16,7 +16,11 @@ import { Product } from './models/Product.js';
 import { Banner } from './models/Banner.js';
 import { seedDemoCatalog, backfillOriginalDemoProducts } from './seed-catalog.js';
 
-await mongoose.connect(process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/shop');
+if (!process.env.MONGO_URI) {
+  console.error('MONGO_URI is not set. Put your MongoDB connection string in server/.env (see .env.example).');
+  process.exit(1);
+}
+await mongoose.connect(process.env.MONGO_URI);
 
 // Sample product pictures live in src/seed-assets. They are copied into the uploads folder and only set on
 // products that have no picture yet, so a picture you chose yourself is never replaced.
